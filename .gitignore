@@ -21,6 +21,7 @@
 **/data
 **/tooling
 **/node_modules
+**/.web-app-types
 **/assets/js
 **/dev-docs
 **/distribution

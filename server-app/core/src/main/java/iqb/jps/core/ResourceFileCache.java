@@ -11,10 +11,13 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.*;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -60,6 +63,7 @@ public class ResourceFileCache<T> implements Closeable {
     private boolean isFromJar = false;
     private boolean cachingEnabled = true;
     private boolean userRootEnabled = false;
+    private Set<String> webCacheRegistrationExcludes = Collections.emptySet();
     // Only true if this instance created the zip file system itself
     private boolean fileSystemOwned = false;
 
@@ -76,6 +80,10 @@ public class ResourceFileCache<T> implements Closeable {
         this.loadOnStartup = appConfig.webCacheLoadOnStartup();
         this.cachingEnabled = appConfig.webCacheCachingEnabled();
         this.userSourceFolder = appConfig.getUserWebLocalRoot();
+        this.webCacheRegistrationExcludes = Arrays.stream(appConfig.getWebCacheRegistrationExcludes().split(","))
+                .map(String::trim)
+                .collect(Collectors.toSet());
+
         this.cacheObjctSupplier = cacheObjctSupplier;
 
         initialize();
@@ -177,6 +185,10 @@ public class ResourceFileCache<T> implements Closeable {
      * In this way e.g. extensions can register resources at runtime.
      */
     public void registerResource(String path, byte[] resourceData) {
+        if (webCacheRegistrationExcludes.contains(path)) {
+            LOG.warn("Resource is excluded from web cache registration: [{}]", path);
+            return;
+        }
         T resource = cacheObjctSupplier.apply(path, resourceData);
         // enforce put to cache even if caching is disabled for this operation
         fileCache.put(path, resource);

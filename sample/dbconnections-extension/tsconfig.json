@@ -1,0 +1,11 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "outDir": "./target/web-classes",
+        "rootDir": "./src/main/web"
+    },
+    "include": [
+        "src/main/web/**/*.ts",
+        "src/main/web/**/*.mts"
+    ]
+}

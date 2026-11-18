@@ -12,6 +12,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:types": "tsc --declaration --emitDeclarationOnly --noEmitOnError --outDir target/web-app-types",
     "typecheck": "tsc -p tsconfig.check.json",
     "lint": "npx eslint",
     "cp": "node copy-assets.mjs cp"

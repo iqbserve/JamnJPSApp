@@ -30,6 +30,29 @@
 		<jps.extensions.bin>./extensions/bin</jps.extensions.bin>
 
 		<iqbserve.public.devrepo.url>https://devrepo.iqbserve.de/</iqbserve.public.devrepo.url>
+
+		<!-- Extension optional TypeScript web development - profile jps-web -->
+		<!-- Working directory for the shared Node/npm tooling - resolved/relative from a concrete extension project -->
+		<jps.web.root>..</jps.web.root>
+		<jps.web.node.version>v24.0.0</jps.web.node.version>
+		<jps.web.src.dir>${project.basedir}/src/main/web</jps.web.src.dir>
+		<jps.web.out.dir>${project.build.directory}/web-classes</jps.web.out.dir>
+		<!-- version of the web-app types artifact, see jaman-jpswebapp:zip:types -->
+		<jps.web.types.version>${revision}</jps.web.types.version>
+		<!-- shared types directory under the extension web tooling/development root -->
+		<jps.web.types.dir>${project.basedir}/../.web-app-types</jps.web.types.dir>
+		<!-- true: get the types from the executable JPSApp jar given by -Djps.executable.jar -->
+		<jps.web.types.from.jar>false</jps.web.types.from.jar>
+
+		<!-- the executable js (plain from src/main/web or compiled from ts) packed into the extension jar -->
+		<jps.web.executable.includes>**/*.mjs,**/*.js</jps.web.executable.includes>
+		<!-- the part of it that is also copied to user-http -->
+		<jps.web.user.http.includes>**/*.mjs</jps.web.user.http.includes>
+
+		<!-- optional second copy destination for the user-http folder -->
+		<do.user.http.deployment>false</do.user.http.deployment>
+		<user.http.folder>${project.basedir}/../../server-app/app/user-http</user.http.folder>
+		<user.http.extension.dir>app/features</user.http.extension.dir>
 	</properties>
 
 	<dependencyManagement>
@@ -53,8 +76,220 @@
 						<release>${java.version}</release>
 					</configuration>
 				</plugin>
+				<!-- m2e reads parent metadata from the parent's model, not the child's active profile. -->
+				<plugin>
+					<groupId>org.eclipse.m2e</groupId>
+					<artifactId>lifecycle-mapping</artifactId>
+					<version>1.0.0</version>
+					<configuration>
+						<lifecycleMappingMetadata>
+							<pluginExecutions>
+								<pluginExecution>
+									<pluginExecutionFilter>
+										<groupId>org.apache.maven.plugins</groupId>
+										<artifactId>maven-dependency-plugin</artifactId>
+										<versionRange>[3.0.0,)</versionRange>
+										<goals>
+											<goal>copy</goal>
+										</goals>
+									</pluginExecutionFilter>
+									<action>
+										<ignore />
+									</action>
+								</pluginExecution>
+								<pluginExecution>
+									<pluginExecutionFilter>
+										<groupId>org.apache.maven.plugins</groupId>
+										<artifactId>maven-antrun-plugin</artifactId>
+										<versionRange>[3.2.0,)</versionRange>
+										<goals>
+											<goal>run</goal>
+										</goals>
+									</pluginExecutionFilter>
+									<action>
+										<ignore />
+									</action>
+								</pluginExecution>
+							</pluginExecutions>
+						</lifecycleMappingMetadata>
+					</configuration>
+				</plugin>
 			</plugins>
 		</pluginManagement>
 	</build>
+
+	<profiles>
+		<!--
+			Optional TypeScript web development for an extension.
+			Active automatically if the extension project contains the folder src/main/web.
+			Use -Pjps-web to force or -P!jps-web to switch it off.
+		-->
+		<profile>
+			<id>jps-web</id>
+			<activation>
+				<file>
+					<exists>${basedir}/src/main/web</exists>
+				</file>
+			</activation>
+
+			<repositories>
+				<repository>
+					<id>iqbserve-public-devrepo</id>
+					<url>${iqbserve.public.devrepo.url}</url>
+				</repository>
+			</repositories>
+
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>com.github.eirslett</groupId>
+						<artifactId>frontend-maven-plugin</artifactId>
+						<version>2.0.1</version>
+						<configuration>
+							<workingDirectory>${jps.web.root}</workingDirectory>
+							<nodeVersion>${jps.web.node.version}</nodeVersion>
+						</configuration>
+						<executions>
+							<execution>
+								<id>jps-web install node and npm</id>
+								<goals>
+									<goal>install-node-and-npm</goal>
+								</goals>
+								<phase>generate-resources</phase>
+							</execution>
+							<execution>
+								<id>jps-web npm install</id>
+								<goals>
+									<goal>npm</goal>
+								</goals>
+								<phase>generate-resources</phase>
+								<configuration>
+									<arguments>install --no-audit --no-fund</arguments>
+								</configuration>
+							</execution>
+							<execution>
+								<id>jps-web tsc</id>
+								<goals>
+									<goal>npm</goal>
+								</goals>
+								<phase>compile</phase>
+								<configuration>
+									<arguments>run build -- --project ${project.basedir}/tsconfig.json</arguments>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-dependency-plugin</artifactId>
+						<version>3.6.0</version>
+						<executions>
+							<execution>
+								<id>jps-web-resolve-types</id>
+								<phase>generate-resources</phase>
+								<goals>
+									<goal>copy</goal>
+								</goals>
+								<configuration>
+									<skip>${jps.web.types.from.jar}</skip>
+									<artifactItems>
+										<artifactItem>
+											<groupId>iqb.jps</groupId>
+											<artifactId>jaman-jpswebapp</artifactId>
+											<version>${jps.web.types.version}</version>
+											<type>zip</type>
+											<classifier>types</classifier>
+											<outputDirectory>${project.build.directory}/web-app-types-input/META-INF/jpsapp</outputDirectory>
+											<destFileName>web-app-types.zip</destFileName>
+										</artifactItem>
+									</artifactItems>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-antrun-plugin</artifactId>
+						<version>3.2.0</version>
+						<executions>
+							<execution>
+								<id>jps-web-unpack-types</id>
+								<phase>process-resources</phase>
+								<goals>
+									<goal>run</goal>
+								</goals>
+								<configuration>
+									<target xmlns:if="ant:if">
+										<delete dir="${jps.web.types.dir}" />
+										<fail if:true="${jps.web.types.from.jar}" unless="jps.executable.jar"
+											message="Set -Djps.executable.jar to the executable JPSApp jar." />
+										<unzip if:true="${jps.web.types.from.jar}"
+											src="${jps.executable.jar}"
+											dest="${project.build.directory}/web-app-types-input">
+											<patternset>
+												<include name="META-INF/jpsapp/web-app-types.zip" />
+											</patternset>
+										</unzip>
+										<available file="${project.build.directory}/web-app-types-input/META-INF/jpsapp/web-app-types.zip" property="jps.web.types.available" />
+										<fail unless="jps.web.types.available"
+											message="Web-app types zip is missing in the selected artifact or executable jar." />
+										<unzip src="${project.build.directory}/web-app-types-input/META-INF/jpsapp/web-app-types.zip"
+											dest="${jps.web.types.dir}" />
+									</target>
+								</configuration>
+							</execution>
+							<execution>
+								<id>jps-web-copy-user-http</id>
+								<phase>compile</phase>
+								<goals>
+									<goal>run</goal>
+								</goals>
+								<configuration>
+									<target xmlns:if="ant:if">
+										<fail message="do.user.http.deployment must be true or false">
+											<condition>
+												<not>
+													<or>
+														<equals arg1="${do.user.http.deployment}" arg2="true" casesensitive="false" />
+														<equals arg1="${do.user.http.deployment}" arg2="false" casesensitive="false" />
+													</or>
+												</not>
+											</condition>
+										</fail>
+										<copy if:true="${do.user.http.deployment}"
+											todir="${user.http.folder}/${user.http.extension.dir}"
+											includeemptydirs="false" overwrite="true" verbose="true">
+											<fileset dir="${jps.web.src.dir}" includes="${jps.web.user.http.includes}" />
+											<fileset dir="${jps.web.out.dir}" includes="${jps.web.user.http.includes}" erroronmissingdir="false" />
+										</copy>
+									</target>
+								</configuration>
+							</execution>
+							<execution>
+								<!-- before packaging, so that the compiled files are part of the extension jar -->
+								<id>jps-web-copy-mjs</id>
+								<phase>process-classes</phase>
+								<goals>
+									<goal>run</goal>
+								</goals>
+								<configuration>
+									<target>
+										<!-- ready to use js from src/main/web and the compiled ts -> classpath root of the extension jar -->
+										<mkdir dir="${project.build.outputDirectory}" />
+										<copy todir="${project.build.outputDirectory}" includeemptydirs="false" overwrite="true">
+											<fileset dir="${jps.web.src.dir}" includes="${jps.web.executable.includes}" />
+											<fileset dir="${jps.web.out.dir}" includes="${jps.web.executable.includes}" erroronmissingdir="false" />
+										</copy>
+									</target>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 
 </project>

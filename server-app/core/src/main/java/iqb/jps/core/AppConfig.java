@@ -81,6 +81,7 @@ public class AppConfig {
             "#WebApp main Page", "jps.webapp.main.page=/workbench.html", "",
             "#Web content cache mode", "jps.web.cache.load.onstartup=" + FALSE, "",
             "#Web content caching enabled", "jps.web.cache.caching.enabled=" + TRUE, "",
+            "#Web content cache exclusion for files directly registered\n#e.g. registered by extensions\n#comma separated list of files", "jps.web.cache.registration.excludes=", "",
             "#Shutdown warnings enabled", "jps.shutdown.warnings.enabled=" + TRUE, "",
             "#Extensions root folder name", "jps.extension.root=" + EXTENSION_ROOT, "",
             "#Extensions bin folder name", "jps.extension.bin=" + EXTENSION_BIN, "",
@@ -194,6 +195,10 @@ public class AppConfig {
 
     public boolean webCacheCachingEnabled() {
         return Boolean.parseBoolean(props.getProperty("jps.web.cache.caching.enabled", TRUE));
+    }
+
+    public String getWebCacheRegistrationExcludes() {
+        return props.getProperty("jps.web.cache.registration.excludes", "");
     }
 
     public boolean isShutdownWarningsEnabled() {
