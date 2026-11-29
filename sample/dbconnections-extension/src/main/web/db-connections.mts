@@ -1,34 +1,28 @@
 /* Authored by iqbserve.de */
 import { Logger } from 'core/logging.mjs';
-import { WorkView } from 'core/view-classes.mjs';
-import { WorkViewHtml } from 'core/view-templates.mjs';
+import { WorkView, DataBinding } from 'core/view-classes.mjs';
 import * as Webapi from 'app/core/webapi.mjs';
 import * as Icons from 'core/icons.mjs';
 import { WbProperties } from 'config/wbapp-properties.mjs';
 import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
 
-import { UIDefaults, newUId, setStyleOf, addHtmlTo, querySelect, onClicked } from 'core/uitools.mjs';
+import { dolem, UIDefaults, collectUIElementsFrom, onClicked } from 'core/uitools.mjs';
 import type { SimpleCrudComp, TextfieldComp } from 'core/uicomponents.mjs';
 import type { ValueComp } from 'types/commons';
 
+/**
+ */
 export class DbConnectionDef {
+    //support for dynamic properties on this
     [key: string]: string;
     name = "";
     type = "";
     url = "";
     user = "";
     owner = "";
+
     constructor(name: string) {
         this.name = name;
-    }
-}
-
-class DataBinding {
-    ctrl: ValueComp;
-    property: string;
-    constructor(ctrl: ValueComp, property: string) {
-        this.ctrl = ctrl;
-        this.property = property;
     }
 }
 
@@ -37,7 +31,7 @@ class DataBinding {
  */
 class DbConnectionsView extends WorkView {
     //ui elements 
-    DBComp!: SimpleCrudComp;
+    dbComp!: SimpleCrudComp;
     tfDbUrl!: TextfieldComp;
     tfUser!: TextfieldComp;
     tfOwner!: TextfieldComp;
@@ -45,12 +39,14 @@ class DbConnectionsView extends WorkView {
     tfTestResult!: HTMLTextAreaElement;
     pbTest!: HTMLElement;
     bindings: DataBinding[] = [];
+
     //the connection data objects
     connections!: Record<string, DbConnectionDef>;
-    constructor(id: string) {
-        super(id, null);
-        this.viewSource.setHtml(WorkViewHtml());
+
+    constructor(viewId: string) {
+        super(viewId);
     }
+
     initialize() {
         super.initialize();
         this.setTitle("Database Connections");
@@ -61,81 +57,94 @@ class DbConnectionsView extends WorkView {
             this.isInitialized = true;
         });
     }
+
     /** START UI *****************************************************************/
     createUI() {
 
         const workarea = this.viewWorkarea;
-        //css class macros
-        const cls = UIDefaults.Instance().classes;
+        const cls = UIDefaults.classes;
 
-        setStyleOf(workarea, { "gap": "10px" });
-        addHtmlTo(workarea, `
+        dolem(workarea).style({ "gap": "10px" }).addHtml(`
             <h2 style="font-weight: normal; user-select: none;">Define and edit database connection properties</h2>
             <simple-crud-comp data-elem="dbComp"></simple-crud-comp>
-        `);
 
-        const lb_style = `"width: 70px;"`;
-        addHtmlTo(workarea, `
             <fieldset class="${cls.wkv_compset(cls.wkv_compset_border())}" style="row-gap: 10px;">
                 <legend>Properties</legend>
-                <textfield-comp data-elem="tfDbUrl" label="DB Url:" lbstyle=${lb_style} tfstyle="width: 600px;" placeholder="url like e.g. - jdbc:oracle:thin:@localhost:1521/XEPDB1"></textfield-comp>
+                <textfield-comp data-elem="tfDbUrl" placeholder="url like e.g. - jdbc:oracle:thin:@localhost:1521/XEPDB1">
+                    <label>DB Url:</label>
+                    <input style="width: 600px;" />
+                </textfield-comp>
 
-                <div class="${cls.wkv_comp()}" style="gap: 20px;">
-                    <textfield-comp data-elem="tfUser" label="User:" lbstyle=${lb_style} tfstyle="width: 150px;" placeholder="user name"></textfield-comp>
-                    <textfield-comp data-elem="tfOwner" lbstyle="display: none;" tfstyle="width: 150px;" placeholder="optional owner"></textfield-comp>
+                <div class="${cls.wkv_rowcomp()}" style="gap: 20px;">
+                    <textfield-comp data-elem="tfUser" placeholder="user name">
+                        <label>User:</label>
+                        <input style="width: 150px;"/>
+                    </textfield-comp>
+                    <textfield-comp data-elem="tfOwner" placeholder="optional owner">
+                        <input style="width: 150px;"/>
+                    </textfield-comp>
                 </div>
                 
-                <div class="${cls.wkv_comp()}" style="gap: 20px; align-items: baseline;">
-                    <textfield-comp data-elem="tfPwd" label="Password:" lbstyle=${lb_style} tfstyle="width: 150px;" type="password" placeholder="********"></textfield-comp>
+                <div class="${cls.wkv_rowcomp()}" style="gap: 20px; align-items: baseline;">
+                    <textfield-comp data-elem="tfPwd">
+                        <label>Password:</label>
+                        <input style="width: 150px;" type="password" placeholder="********" />
+                    </textfield-comp>
                     <button data-elem="pbTest" class="${cls.wkv_button_ctrl()}" title="Test connection" type="button" style="width: 156px; height: 26px;">Test</button>
 
                     <textarea data-elem="tfTestResult" class="${cls.wkv_textarea_ctrl(cls.textarea_readonly())}" id="847589" disabled rows="1" placeholder="<result>" title="Test Result" 
                         style="overflow: hidden; text-align: left; align-self: center; min-width: 80px; width: 80px;"></textarea>
                 </div>
             </fieldset>
+
+            <style>
+				@scope(#${this.getViewId()} fieldset) {
+					label {
+						width: 100px;
+					}
+				}
+			</style>
+
         `);
 
         this.createSidePanel();
 
-        this.tfDbUrl = querySelect(workarea, "[data-elem=tfDbUrl]") as TextfieldComp;
-        this.tfUser = querySelect(workarea, "[data-elem=tfUser]") as TextfieldComp;
-        this.tfOwner = querySelect(workarea, "[data-elem=tfOwner]") as TextfieldComp;
-        this.tfPwd = querySelect(workarea, "[data-elem=tfPwd]") as TextfieldComp;
-        this.tfTestResult = querySelect(workarea, "[data-elem=tfTestResult]") as HTMLTextAreaElement;
-        this.pbTest = querySelect(workarea, "[data-elem=pbTest]");
-
-        Promise.resolve().then(() => {
-            //setup crud component 
-            this.DBComp = (querySelect(workarea, "[data-elem=dbComp]") as SimpleCrudComp)
-                .setItems(Object.getOwnPropertyNames(this.connections))
-                .setLabelText("Name:").displayLabel(true)
-                .setPlaceholder("db connection name")
-                .configure((comp, label, field, bar) => {
-                    setStyleOf(field, { "width": "250px" });
-                })
-                .setSelectionChangedAction(() => {
-                    this.writeDataToView();
-                })
-                .setClearAction(() => {
-                    this.clearViewData();
-                }, "Clear current selection and data")
-                .setSaveAction(() => {
-                    this.saveConnection();
-                }, "Save current database connection")
-                .setDeleteAction(() => {
-                    this.deleteConnection();
-                }, "Delete current database connection");
-
-            onClicked(this.pbTest, () => {
-                this.runTestDbConnection();
-            });
-
-            this.bindings.push(new DataBinding(this.DBComp, "name"));
-            this.bindings.push(new DataBinding(this.tfDbUrl, "url"));
-            this.bindings.push(new DataBinding(this.tfUser, "user"));
-            this.bindings.push(new DataBinding(this.tfOwner, "owner"));
-            this.bindings.push(new DataBinding(this.tfPwd, ""));
+        collectUIElementsFrom(workarea, (key, elem) => {
+            if (this.hasOwnProperty(key)) {
+                this[key] = elem;
+            }
         });
+
+        //setup crud component 
+        this.dbComp
+            .setItems(Object.getOwnPropertyNames(this.connections))
+            .setLabelText("Name:").displayLabel(true)
+            .setPlaceholder("db connection name")
+            .configure((comp, label, field, bar) => {
+                dolem(field).style({ "width": "250px" });
+            })
+            .setSelectionChangedAction(() => {
+                this.writeDataToView();
+            })
+            .setClearAction(() => {
+                this.clearViewData();
+            }, "Clear current selection and data")
+            .setSaveAction(() => {
+                this.saveConnection();
+            }, "Save current database connection")
+            .setDeleteAction(() => {
+                this.deleteConnection();
+            }, "Delete current database connection");
+
+        onClicked(this.pbTest, () => {
+            this.runTestDbConnection();
+        });
+
+        this.bindings.push(new DataBinding(this.dbComp, "name"));
+        this.bindings.push(new DataBinding(this.tfDbUrl, "url"));
+        this.bindings.push(new DataBinding(this.tfUser, "user"));
+        this.bindings.push(new DataBinding(this.tfOwner, "owner"));
+        this.bindings.push(new DataBinding(this.tfPwd, ""));
 
     }
 
@@ -147,9 +156,8 @@ class DbConnectionsView extends WorkView {
             return `<li style='margin-block-end: 5px;'><span class="${iconClass}"></span> ${text}</li>`;
         };
 
-        const sidePanelComp = document.createElement("div");
-        setStyleOf(sidePanelComp, { "padding": "20px" });
-        addHtmlTo(sidePanelComp, `
+        const sidePanelContent = document.createElement("div");
+        dolem(sidePanelContent).style({ "padding": "20px" }).addHtml(`
             <span style="display: flex; align-items: center;">
                 <i class="${Icons.infoc('class')}" style="font-size: 22px; color: var(--info-light-green);"></i>
                 <h3 style="margin-left: 20px; font-weight: normal; user-select: none;">DB Connections View</h3>
@@ -164,19 +172,18 @@ class DbConnectionsView extends WorkView {
             <span>Java Source Code: </span><a class="wkv-link-ctrl" href="${WbProperties.get('links').DBConnectionExtension}" target="iqbserve.code">SampleExtension.java<a>
 		`);
 
-        this.installSidePanel(sidePanelComp).setWidth("350px");
+        this.installSidePanel(sidePanelContent).setWidth("350px");
         //show it opened
         this.toggleSidePanel();
     }
 
     extendViewMenu() {
-        this.viewHeader.menu((menu) => {
-            menu.addItem("Clear View", () => {
-                this.clearViewData();
-            }, { separator: "top" });
-        });
+        this.viewMenu.addItem("Clear View", () => {
+            this.clearViewData();
+        }, { separator: "top" });
     }
     /** END UI *****************************************************************/
+
     getConnections(cb: (connections: Record<string, DbConnectionDef>) => void) {
         if (this.connections) {
             cb(this.connections);
@@ -194,23 +201,32 @@ class DbConnectionsView extends WorkView {
             });
         }
     }
+
+    /**
+     */
     getCurrentConnection() {
-        const key = this.DBComp.getValue();
+        const key = this.dbComp.getValue();
         if (key && this.connections[key]) {
             return this.connections[key];
         }
         return null;
     }
+
+    /**
+     */
     newConnection() {
-        const key = this.DBComp.getValue();
+        const key = this.dbComp.getValue();
         if (key && !this.connections[key]) {
             return new DbConnectionDef(key);
         }
         return null;
     }
+
+    /**
+     */
     clearViewData(excludes: ValueComp[] = []) {
-        if (!excludes.includes(this.DBComp)) {
-            this.DBComp.setValue("");
+        if (!excludes.includes(this.dbComp)) {
+            this.dbComp.setValue("");
         }
         this.bindings.forEach((binding) => {
             if (!excludes.includes(binding.ctrl)) {
@@ -219,8 +235,11 @@ class DbConnectionsView extends WorkView {
         });
         this.showConnectionTestResult();
     }
+
+    /**
+     */
     writeDataToView() {
-        const excludes: ValueComp[] = [this.DBComp];
+        const excludes: ValueComp[] = [this.dbComp];
         const dbCon = this.getCurrentConnection();
         if (dbCon) {
             this.bindings.forEach((binding) => {
@@ -232,6 +251,9 @@ class DbConnectionsView extends WorkView {
             this.clearViewData(excludes);
         }
     }
+
+    /**
+     */
     readDataFromView(connection: DbConnectionDef) {
         const dbCon = connection || this.getCurrentConnection();
         if (dbCon) {
@@ -240,6 +262,9 @@ class DbConnectionsView extends WorkView {
             });
         }
     }
+
+    /**
+     */
     saveConnection() {
         const dbCon = this.getCurrentConnection() || this.newConnection();
         if (dbCon) {
@@ -252,7 +277,7 @@ class DbConnectionsView extends WorkView {
                 if (response.status === "ok") {
                     if (!this.connections[dbCon.name]) {
                         this.connections[dbCon.name] = dbCon;
-                        this.DBComp.addItem(dbCon.name);
+                        this.dbComp.addItem(dbCon.name);
                     }
                     Logger.info("Saved: ok");
                 }
@@ -262,6 +287,9 @@ class DbConnectionsView extends WorkView {
             });
         }
     }
+
+    /**
+     */
     deleteConnection() {
         const dbCon = this.getCurrentConnection();
         if (dbCon) {
@@ -276,7 +304,7 @@ class DbConnectionsView extends WorkView {
                         }
                         if (response.status === "ok") {
                             delete this.connections[dbCon.name];
-                            this.DBComp.removeItem(dbCon.name);
+                            this.dbComp.removeItem(dbCon.name);
                             this.clearViewData();
                             Logger.info("Deleted: ok");
                         }
@@ -285,6 +313,9 @@ class DbConnectionsView extends WorkView {
             });
         }
     }
+
+    /**
+     */
     runTestDbConnection() {
         const userId = this.tfUser.getValue();
         const pwd = this.tfPwd.getValue();
@@ -301,26 +332,32 @@ class DbConnectionsView extends WorkView {
             this.showConnectionTestResult();
         }
     }
+
+    /**
+     */
     showConnectionTestResult(status: boolean | number = -1, text = "") {
         const ctrl = this.tfTestResult;
         const okProps = { color: "green", resize: "none", width: "80px", height: ctrl.style.getPropertyValue("min-height") };
         if (status === false) { // NOSONAR
             ctrl.value = "FAILURE - " + text + "\n\n" + new Error("Connection test failed").stack;
-            setStyleOf(ctrl, { color: "red", resize: "auto", width: "550px" });
+            dolem(ctrl).style({ color: "red", resize: "auto", width: "550px" });
         }
         else if (status === true) { // NOSONAR
             ctrl.value = "Success";
-            setStyleOf(ctrl, okProps);
+            dolem(ctrl).style(okProps);
         }
         else {
             ctrl.value = "";
             okProps.color = "";
-            setStyleOf(ctrl, okProps);
+            dolem(ctrl).style(okProps);
         }
     }
 }
+
+
 //export this view component as singleton instance
 const viewInstance = new DbConnectionsView("dbConnectionsView");
 export function getView() {
     return viewInstance;
 }
+

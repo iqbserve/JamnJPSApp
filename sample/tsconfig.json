@@ -14,7 +14,8 @@
             "core/*": ["./.web-app-types/app/core/*"],
             "features/*": ["./.web-app-types/app/features/*"],
             "types/*": ["./.web-app-types/types/*"]
-        }
+        },
+        "composite": true
     },
     "references": [
         { "path": "./dbconnections-extension" }

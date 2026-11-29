@@ -1,6 +1,7 @@
 /* Authored by iqbserve.de */
 
 import { WbProperties } from 'config/wbapp-properties.mjs';
+import { ExtendedProperties } from 'types/commons';
 
 export const ALL: number = 0;
 
@@ -9,7 +10,7 @@ export const ALL: number = 0;
  */
 class LoggingProvider {
 	level = ALL;
-	constructor(properties: { [key: string]: string | number | boolean }) {
+	constructor(properties: ExtendedProperties) {
 		this.level = (properties?.logLevel || ALL) as number;
 	}
 	consoleLog(msg: unknown) {

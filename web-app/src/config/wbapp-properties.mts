@@ -1,7 +1,6 @@
 /* Authored by iqbserve.de */
 
-/* Types */
-import type { JSObject } from "types/commons";
+import { ExtendedProperties } from "types/commons";
 
 /**
  * A simple properties class for global app values.
@@ -9,7 +8,7 @@ import type { JSObject } from "types/commons";
  */
 class Properties {
 
-    #entries: JSObject = {
+    #entries: Record<string, string | number | boolean | Record<string, string | number | boolean>> = {
         showIntro: true,
         autoStartFeature: "",
         logLevel: 0,
@@ -56,8 +55,13 @@ class Properties {
     }
 
     applyGroup(name: string, values: object) {
-        if (!this.#entries[name]) { this.#entries[name] = {} }
-        this.#entries[name] = { ...this.#entries[name], ...values };
+        const current = this.#entries[name];
+        const typedValues = values as Record<string, string | number | boolean>;
+        if (!current || typeof current !== 'object') {
+            this.#entries[name] = typedValues;
+        } else {
+            this.#entries[name] = { ...current, ...typedValues };
+        }
     }
 
     showIntro() {
@@ -88,11 +92,15 @@ class Properties {
         return this.get("webAuthenticationEnabled", false);
     }
 
-    getLoggingProperties() {
+    getAuthenticationConfig() : ExtendedProperties {
+        return this.get("authenticationConfig", {});
+    }
+
+    getLoggingProperties() : ExtendedProperties{
         const pick = ["logLevel"];
         return Object.fromEntries(
             pick.map(key => [key, this.#entries[key]])
-        );
+        ) as ExtendedProperties;
     }
 }
 

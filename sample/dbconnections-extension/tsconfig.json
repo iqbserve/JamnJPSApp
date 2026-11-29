@@ -1,6 +1,7 @@
 {
     "extends": "../tsconfig.json",
     "compilerOptions": {
+        "composite": false,
         "outDir": "./target/web-classes",
         "rootDir": "./src/main/web"
     },

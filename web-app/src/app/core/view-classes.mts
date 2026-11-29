@@ -1,68 +1,40 @@
 /* Authored by iqbserve.de */
 
 import { Logger } from 'core/logging.mjs';
-import { findChildOf, setVisibility, setDisplay, typeUtil, fileUtil } from 'core/tools.mjs';
+import { typeUtil, fileUtil } from 'core/tools.mjs';
 import { DataFile, ViewSource } from 'core/data-classes.mjs';
-import { UIBuilder, onClicked, onDblClicked, DefaultCompProps, ContextId, newUIId, reworkHtmlElementIds } from 'core/uibuilder.mjs';
-import type { UIComp } from 'core/uibuilder.mjs';
 import * as Icons from 'core/icons.mjs';
 
 import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
 
+import { dolem, setVisibility, setDisplay, createDomElementFrom, onClicked, onDblClicked, collectUIElementsFrom, newUId, querySelect, queryName, UIDefaults } from 'app/core/uitools.mjs';
+import { ActionIcon, ViewTitlebar } from 'core/uicomponents.mjs';
+
 /* Types */
-import type { DialogMessage, JSObject, PropertiesObject } from 'types/commons';
+import type { DialogMessage, SimpleProperties, TableCellElement, ValueComp } from 'types/commons';
 import type { WorkbenchViewManager } from 'core/view-manager.mjs';
-import type { ActionIcon } from 'core/uicomponents.mjs';
 
-/**
- * Internal section
- */
-const InternalUIBuilder = new UIBuilder()
-	.setElementCollection(null as unknown as JSObject)
-	.setObjectCollection(null as unknown as JSObject);
-
-/**
- * Public section
- */
-
-/**
- */
-export function loadServerStyleSheet(path: string) {
-	UIBuilder.loadServerStyleSheet(path);
-}
 
 /**
  * A basic view class. 
  */
 export class AbstractView {
 	//support for dynamic properties on this
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	[key: string]: any;
+	[key: string]: unknown;
 
-	//an automatic uid 
-	uid = new ContextId();
-	//a custom id
-	id = "";
+	//unique view id
+	#viewId = "";
 	viewSource = new ViewSource("");
 	viewElement!: HTMLElement;
-	//the obligatory flag to control the init sequence
 	isInitialized = false;
 
-	constructor(id: string, file: string | null = null) {
-		this.id = id;
-		this.viewSource = new ViewSource(file);
+	constructor(viewId: string) {
+		this.#viewId = viewId ? viewId : newUId("view:");
 		this.isInitialized = false;
 	}
 
-	createViewElementFor(view: AbstractView, html: string | null) {
-		if (html) {
-			const template = document.createElement("template");
-			template.innerHTML = html;
-			view.viewElement = template.content.firstElementChild as HTMLElement;
-			if (view instanceof AbstractView) {
-				view.viewElement.id = view.id;
-			}
-		}
+	getViewId(): string {
+		return this.#viewId;
 	}
 
 	/**
@@ -74,20 +46,38 @@ export class AbstractView {
 	}
 
 	/**
-	 * Get and lazy create the view dom element.
+	 * Get and lazy create this view dom element.
 	 */
 	getViewElement(cb: (elem: HTMLElement) => void) {
 		if (this.needsInitialization()) {
 			this.getViewHtml(this.viewSource, (html) => {
-				html = this.reworkHtml(html);
-				this.beforeCreateViewElement();
-				this.createViewElementFor(this, html);
-				this.initialize();
+				if (html) {
+					html = this.reworkHtml(html);
+					this.viewElement = createDomElementFrom(html);
+					this.viewElement.setAttribute("id", this.getViewId());
+				} else {
+					throw new Error("No HTML provided in call to [view.getViewElement].");
+				}
+				//view.initialize is called from the viewmanager 
 				cb(this.viewElement);
 			});
 		} else {
 			cb(this.viewElement);
 		}
+	}
+
+	querySelect(selector: string, required = true) {
+		return querySelect(this.viewElement, selector, required);
+	}
+
+	queryName(name: string, required = true) {
+		return queryName(this.viewElement, name, required);
+	}
+
+	/**
+	 */
+	initialize() {
+		//to be overwritten - called from the view manager 
 	}
 
 	/**
@@ -99,28 +89,9 @@ export class AbstractView {
 
 	/**
 	 */
-	reworkHtml(html: string | null) {
+	reworkHtml(html: string) {
 		//to be overwritten
 		return html;
-	}
-
-	/**
-	 * has to be overwritten when working with the uid
-	 */
-	getElement(id: string) {
-		return findChildOf(this.viewElement, id);
-	}
-
-	/**
-	 */
-	beforeCreateViewElement() {
-		//to be overwritten
-	}
-
-	/**
-	 */
-	initialize() {
-		//to be overwritten
 	}
 
 	setVisible(flag: boolean) {
@@ -132,18 +103,24 @@ export class AbstractView {
 	}
 }
 
+
+
 /**
  * Work View base class.
  */
 export class WorkView extends AbstractView {
 	viewManager: WorkbenchViewManager | null = null;
 
-	viewHeader!: WorkViewHeader;
 	viewBody!: HTMLElement;
 	viewWorkarea!: HTMLElement;
 	sidePanel?: WorkViewSidepanel;
-
 	bodyInitialDisplay!: string;
+	disableOverlay = new ViewDisableOverlay("Just a moment please ...");
+
+	viewHeader!: HTMLElement;
+	titlebar!: ViewTitlebar;
+	viewMenu!: ViewMenu;
+	progressBar!: ViewProgressBar;
 
 	state = {
 		isRunning: false,
@@ -152,85 +129,93 @@ export class WorkView extends AbstractView {
 		isCollapsed: false
 	}
 
-	constructor(id: string, file: string | null) {
-		super(id, file);
-
-		this.state.isRunning = false;
-		this.state.isOpen = false;
+	constructor(viewId: string) {
+		super(viewId);
+		this.viewSource.setHtml(this.getHtmlTemplate());
 	}
 
-	reworkHtml(html: string | null) {
-		html = reworkHtmlElementIds(html ?? "", this.uid.get());
-		return html;
+	getHtmlTemplate() {
+		const template = `
+			<div class="work-view" style="visibility: hidden;">
+				<div data-elem="viewHeader" class="work-view-header">
+					<span style="flex: 1 1 0;"></span>
+					<view-titlebar data-elem="titlebar"></view-titlebar>
+					<span style="flex: 1 1 0; display: flex; align-items: flex-end;">
+						<div data-elem="progressbar" class="wkv-header-progressbar">
+							<div class="header-progress-value"></div>
+						</div>		
+					</span>
+					<div data-elem="viewMenu" class="wkv-header-menu"></div>
+				</div>
+				<div data-elem="viewBody" class="work-view-body">
+					<!-- the main working area -->
+					<div data-elem="viewWorkarea" class="work-view-workarea flex-one"></div>
+					<div data-elem="view-sidepanel-splitter" class="splitter vsplit wkv-sidepanel-splitter"></div>
+					<div data-elem="view-sidepanel" class="work-view-sidepanel"></div>
+				</div>
+			</div>`;
+		return template;
 	}
 
-	//overwritten cause html id rework
-	getElement(id: string) {
-		return findChildOf(this.viewElement, this.uid.get(id));
-	}
-
+	/**
+	 * Initializes the work view.
+	 * called from the view manager 
+	 */
 	initialize() {
-		//to be overwritten
-		//called from getViewElement(...)
 
-		this.viewBody = this.getElement("work-view-body") as HTMLElement;
-		this.viewWorkarea = this.getElement("work-view-workarea") as HTMLElement;
+		this.viewHeader = this.queryName("viewHeader");
+		this.viewBody = this.queryName("viewBody");
+		this.viewWorkarea = this.queryName("viewWorkarea");
+
 		this.bodyInitialDisplay = this.viewBody.style.display;
+		this.viewBody.append(this.disableOverlay.overlayElem);
 
-		const builder = new UIBuilder().setElementCollection(this);
-		builder.newUICompFor(this.viewBody)
-			.addDiv({ varid: "disableOverlay", clazzes: "work-view-disable-overlay" }, (divComp) => {
-				divComp.addSpan((textComp) => {
-					(divComp.domElem as JSObject)["setWorkingText"] = (text: string) => {
-						textComp.html(text);
-					}
-				})
-			});
+		this.titlebar = this.queryName("titlebar") as ViewTitlebar;
+		this.progressBar = new ViewProgressBar(this.queryName("progressbar"));
+		this.viewMenu = new ViewMenu(this.queryName("viewMenu"));
 
-		this.viewHeader = new WorkViewHeader(this, this.state);
-		this.viewHeader.rightIconBar((bar) => {
-			bar.addIcon({ id: "close.icon", title: "Close view" }, Icons.close(), () => {
+		this.titlebar
+			.addIconLeft({ title: "View Menu" }, Icons.dotmenu(), (evt) => {
+				if (!this.state.isCollapsed) {
+					this.viewMenu.toggleVisibility(evt);
+				}
+			})
+			.addIconRight({ alias: "close.icon", title: "Close view" }, Icons.close(), (evt) => {
 				this.viewManager?.closeView(this);
-			});
-			bar.addIcon({ id: "pin.icon", title: "Pin to keep view" }, Icons.pin(), () => {
+			})
+			.addIconRight({ alias: "pin.icon", title: "Pin to keep view" }, Icons.pin(), (evt) => {
 				this.togglePinned();
-			});
-			bar.addIcon({ id: "collapse.icon", title: "Collapse view" }, Icons.collapse(), () => {
+			})
+			.addIconRight({ alias: "collapse.icon", title: "Collapse view" }, Icons.collapse(), (evt) => {
 				this.toggleCollapsed();
 			});
-		});
 
-		this.viewHeader.menu((menu) => {
-			if (this.viewManager) {
-				menu
-					.addItem("Close", () => {
-						this.viewManager?.closeView(this);
-					}, { separator: "bottom" })
-
-					.addItem("Move up", () => {
-						this.viewManager?.moveView(this, "up");
-					})
-					.addItem("Move down", () => {
-						this.viewManager?.moveView(this, "down");
-					})
-					.addItem("Move to ...", () => {
-						this.viewManager?.promptUserInput({ title: "", message: "Please enter your desired position number:", data: "1" },
-							(value) => value ? this.viewManager?.moveView(this, value) : null
-						);
-					});
-			}
-		});
+		this.viewMenu
+			.addItem("Close", () => {
+				this.viewManager?.closeView(this);
+			}, { separator: "bottom" })
+			.addItem("Move up", () => {
+				this.viewManager?.moveView(this, "up");
+			})
+			.addItem("Move down", () => {
+				this.viewManager?.moveView(this, "down");
+			})
+			.addItem("Move to ...", () => {
+				this.viewManager?.promptUserInput({ title: "", message: "Please enter your desired position number:", data: "1" },
+					(value) => value ? this.viewManager?.moveView(this, value) : null
+				);
+			});
 	}
 
 	open() {
-		this.viewHeader.menu().close();
+		this.viewMenu.close();
 		this.state.isOpen = true;
 	}
 
 	close() {
 		if (this.isInitialized) {
 			this.state.isOpen = false;
-			this.viewHeader.menu().close();
+			this.viewMenu.close();
 		}
 		return this.isCloseable();
 	}
@@ -241,32 +226,30 @@ export class WorkView extends AbstractView {
 
 	setRunning(flag: boolean) {
 		this.state.isRunning = flag;
-		this.viewHeader.showRunning(flag);
+		this.progressBar.showWorking(flag);
 	}
 
-	setDisabled(flag: boolean, options: PropertiesObject = {}) {
-		options = { cursor: "wait", text: "Just a moment please ...", ...options }
+	setDisabled(flag: boolean) {
 		if (this.disableOverlay) {
-			this.setDisplay(this.disableOverlay, flag ? "flex" : false);
-			this.disableOverlay.style.cursor = flag ? options.cursor : "default";
-			this.disableOverlay.setWorkingText(flag ? options.text : "");
+			this.disableOverlay.setVisible(flag);
 		}
 	}
 
 	setTitle(title: string) {
-		this.viewHeader.setTitle(title);
+		this.titlebar.setTitleText(title);
 	}
 
-	installSidePanel(sidePanelViewElem: HTMLElement | null, workareaElem = this.viewWorkarea): WorkViewSidepanel {
-		this.sidePanel = new WorkViewSidepanel(this, workareaElem);
+	installSidePanel(sidePanelViewElem?: HTMLElement): WorkViewSidepanel {
+		this.sidePanel = new WorkViewSidepanel(this.viewWorkarea,
+			this.queryName("view-sidepanel-splitter"),
+			this.queryName("view-sidepanel"));
+
 		if (sidePanelViewElem) {
-			this.sidePanel.setViewComp(sidePanelViewElem);
+			this.sidePanel.setViewElement(sidePanelViewElem);
 		}
 
-		this.viewHeader.rightIconBar((bar) => {
-			bar.addIcon({ id: "sidepanel.icon", title: "Show/Hide Sidepanel" }, Icons.wkvSidePanel(), () => {
-				this.toggleSidePanel();
-			});
+		this.titlebar.addIconRight({ alias: "sidepanel.icon", title: "Show/Hide Sidepanel" }, Icons.wkvSidePanel(), () => {
+			this.toggleSidePanel();
 		});
 
 		return this.sidePanel;
@@ -274,7 +257,8 @@ export class WorkView extends AbstractView {
 
 	toggleSidePanel() {
 		this.sidePanel?.toggle();
-		this.viewHeader.icons["sidepanel.icon"].switch({
+
+		this.titlebar.getIcon("sidepanel.icon")?.switch({
 			flag: this.sidePanel?.isOpen(), cb: (icon, flag) => {
 				icon.title = flag ? "Hide Sidepanel" : "Show Sidepanel";
 			}
@@ -283,10 +267,11 @@ export class WorkView extends AbstractView {
 
 	togglePinned() {
 		this.state.isPinned = !this.state.isPinned;
-		this.viewHeader.icons["pin.icon"].switch({
+
+		this.titlebar.getIcon("pin.icon").switch({
 			flag: this.state.isPinned, cb: (icon, flag) => {
 				icon.title = flag ? "Unpin view" : "Pin to keep view";
-				this.viewHeader.icons["close.icon"].setEnabled(!flag);
+				this.titlebar.getIcon("close.icon")?.setEnabled(!flag);
 			}
 		});
 
@@ -295,14 +280,14 @@ export class WorkView extends AbstractView {
 
 	toggleCollapsed() {
 		this.state.isCollapsed = !this.state.isCollapsed;
-		this.viewHeader.container.classList.toggle("work-view-collapsed-header");
+		this.viewHeader.classList.toggle("work-view-collapsed-header");
 
-		this.viewHeader.icons["collapse.icon"].switch({
+		this.titlebar.getIcon("collapse.icon")?.switch({
 			flag: this.state.isCollapsed, cb: (icon, flag) => {
 				const displayVal = flag ? "none" : this.bodyInitialDisplay;
 
 				icon.title = flag ? "Expand view" : "Collapse  view";
-				this.viewHeader.icons["sidepanel.icon"]?.setEnabled(!flag);
+				this.titlebar.setIconEnabled("sidepanel.icon", !flag);
 				setDisplay(this.viewBody, displayVal);
 			}
 		});
@@ -315,127 +300,34 @@ export class WorkView extends AbstractView {
 	}
 
 	copyToClipboard(text: string) {
-		if (!this.state.isRunning && (text && text.length > 0)) {
-			navigator.clipboard.writeText(text);
-		}
+		navigator.clipboard.writeText(text);
 	}
 
 	saveToFile(fileName: string, text: string) {
-		if (!this.state.isRunning && text.length > 0) {
-			fileUtil.saveToFileClassic(fileName, text);
-		}
+		fileUtil.saveToFileClassic(fileName, text);
 	}
 
-}
-
-/**
- */
-export class WorkViewHeader {
-	view: WorkView;
-	viewState: { isRunning: boolean, isOpen: boolean, isPinned: boolean, isCollapsed: boolean };
-
-	container!: HTMLElement;
-	icons: Record<string, ActionIcon> = {};
-	headerMenu!: WorkViewHeaderMenu;
-	iconBarLeft!: WorkViewHeaderIconBar;
-	iconBarRight!: WorkViewHeaderIconBar;
-	progressBar!: HTMLElement;
-	title!: HTMLElement;
-
-	constructor(view: WorkView, viewState: { isRunning: boolean, isOpen: boolean, isPinned: boolean, isCollapsed: boolean }) {
-		this.view = view;
-		this.viewState = viewState;
-		this.#initialize();
-	}
-
-	#initialize() {
-		this.container = this.#getElement("work-view-header");
-		this.title = this.#getElement("view-title");
-		this.headerMenu = new WorkViewHeaderMenu(this.#getElement("header-menu"));
-
-		this.iconBarLeft = new WorkViewHeaderIconBar(this.#getElement("wkv-header-iconbar-left"), this.icons);
-		this.iconBarLeft.addIcon({ id: "menu.icon", title: "View Menu" }, Icons.dotmenu(), (evt) => {
-			this.#toggleHeaderMenu(evt);
-		});
-		this.iconBarRight = new WorkViewHeaderIconBar(this.#getElement("wkv-header-iconbar-right"), this.icons);
-		this.progressBar = this.#getElement("wkv-header-progressbar");
-	}
-
-	#getElement(id: string): HTMLElement {
-		return this.view.getElement(id) as HTMLElement;
-	}
-
-	#toggleHeaderMenu(evt: Event | null = null) {
-		if (!this.viewState.isCollapsed) {
-			this.headerMenu.toggleVisibility(evt);
-		}
-	}
-
-	leftIconBar(configCb: ((bar: WorkViewHeaderIconBar) => void) | null = null) {
-		if (configCb) {
-			configCb(this.iconBarLeft);
-		}
-		return this.iconBarLeft;
-	}
-
-	rightIconBar(configCb: ((bar: WorkViewHeaderIconBar) => void) | null = null) {
-		if (configCb) {
-			configCb(this.iconBarRight);
-		}
-		return this.iconBarRight;
-	}
-
-	menu(configCb: ((menu: WorkViewHeaderMenu) => void) | null = null) {
-		if (configCb) {
-			configCb(this.headerMenu);
-		}
-		return this.headerMenu;
-	}
-
-	showRunning(flag?: boolean) {
-		const classList = (this.progressBar.firstElementChild as HTMLElement).classList;
-		const clazz = "progress-showWorking";
-		classList.toggle(clazz);
-		if (!this.viewState.isRunning && classList.contains(clazz)) {
-			Logger.warn("isRunning flag mismatch");
-		}
-	}
-
-	setTitle(text: string) {
-		this.title.innerHTML = text;
-	}
 }
 
 /**
  */
 export class WorkViewSidepanel {
-	view: WorkView;
-	splitHandler?: SplitBarHandler;
-	splitterElem!: HTMLElement;
-	sidePanelElem!: HTMLElement;
+	splitHandler: SplitBarHandler;
+	splitterElem: HTMLElement;
+	sidePanelElem: HTMLElement;
 	workareaElem: HTMLElement;
-	viewCompElem?: HTMLElement;
+	viewElement?: HTMLElement;
 
-	constructor(view: WorkView, workareaElem: HTMLElement) {
-		this.view = view;
+	constructor(workareaElem: HTMLElement, splitter: HTMLElement, sidePanelElem: HTMLElement) {
 		this.workareaElem = workareaElem;
-		this.#initialize();
-	}
+		this.splitterElem = splitter;
+		this.sidePanelElem = sidePanelElem;
 
-	#initialize() {
-
-		this.splitterElem = this.view.getElement("work-view-sidepanel-splitter") as HTMLElement;
-		this.sidePanelElem = this.view.getElement("work-view-sidepanel") as HTMLElement;
-
-		if (this.splitterElem && this.sidePanelElem) {
-
-			this.splitHandler = new SplitBarHandler(this.splitterElem)
-				.setCompBefore(this.workareaElem)
-				.setCompAfter(this.sidePanelElem)
-				.build();
-
-			this.setWidth("100px");
-		}
+		this.splitHandler = new SplitBarHandler(splitter)
+			.setCompBefore(workareaElem)
+			.setCompAfter(sidePanelElem)
+			.build();
+		this.setWidth("100px");
 	}
 
 	#isClosed() {
@@ -468,13 +360,13 @@ export class WorkViewSidepanel {
 		return this;
 	}
 
-	setViewComp(compElem: HTMLElement) {
-		if (compElem) {
-			if (this.viewCompElem) {
-				this.viewCompElem.remove();
+	setViewElement(viewElem: HTMLElement) {
+		if (viewElem) {
+			if (this.viewElement) {
+				this.viewElement.remove();
 			}
-			this.viewCompElem = compElem;
-			this.sidePanelElem.append(this.viewCompElem);
+			this.viewElement = viewElem;
+			this.sidePanelElem.append(this.viewElement);
 		}
 		return this;
 	}
@@ -487,7 +379,7 @@ export class WorkViewSidepanel {
 
 /**
  */
-export class WorkViewHeaderMenu {
+export class ViewMenu {
 
 	#menuElem: HTMLElement;
 	#toggleEvent: Event | null = null;
@@ -507,6 +399,8 @@ export class WorkViewHeaderMenu {
 		window.addEventListener("scroll", (evt) => {
 			this.#onAnyCloseTriggerEvent(evt)
 		}, true); //true is necessary
+
+		this.close();
 	}
 
 	#onAnyCloseTriggerEvent(evt: Event) {
@@ -538,7 +432,7 @@ export class WorkViewHeaderMenu {
 		return this.#menuElem?.children.length > 0;
 	}
 
-	addItem(text: string, cb: (evt: Event) => void, props: PropertiesObject & { separator?: string, pos?: InsertPosition } = {}) {
+	addItem(text: string, cb: (evt: Event) => void, props: SimpleProperties & { separator?: string, pos?: InsertPosition } = {}) {
 		const item = document.createElement("a");
 		item.href = "view: " + text;
 		item.innerHTML = text;
@@ -566,20 +460,52 @@ export class WorkViewHeaderMenu {
 
 /**
  */
-export class WorkViewHeaderIconBar {
-	iconBarComp: UIComp;
-	items: Record<string, HTMLElement>;
+export class ViewDisableOverlay {
+	overlayElem: HTMLElement;
+	textElem: HTMLElement;
+	cursor = "wait";
+	workingText = "";
+	textOutput: (text: string) => void;
 
-	constructor(iconBarElem: HTMLElement, items: Record<string, HTMLElement> = {}) {
-		this.items = items;
-		this.iconBarComp = InternalUIBuilder.newUICompFor(iconBarElem);
+	constructor(workingText: string = "") {
+		this.overlayElem = createDomElementFrom(`
+			<div class="work-view-disable-overlay">
+				<span></span>
+			</div>
+		`);
+		this.textElem = this.overlayElem.firstChild as HTMLElement;
+		this.workingText = workingText;
+		this.textOutput = (text: string) => {
+			this.textElem.innerText = text;
+		};
 	}
 
-	addIcon(props: { id: string, title: string }, icon: string, action: (evt: Event) => void) {
-		this.iconBarComp.addActionIcon({ "iconName": icon, "title": props.title }, (icon) => {
-			onClicked(icon, (evt) => { action(evt); });
-			this.items[props.id] = icon.domElem;
-		});
+	setVisible(flag: boolean) {
+		this.overlayElem.style.display = flag ? "flex" : "none";
+		this.overlayElem.style.cursor = flag ? this.cursor : "default";
+		if (this.textOutput) {
+			this.textOutput(this.workingText);
+		}
+	}
+}
+
+/**
+ */
+export class ViewProgressBar {
+	#progressBar: HTMLElement;
+	#value: HTMLElement;
+
+	constructor(progressBarElem: HTMLElement) {
+		this.#progressBar = progressBarElem;
+		this.#value = this.#progressBar.firstElementChild as HTMLElement;
+	}
+
+	showWorking(flag: boolean) {
+		const clazz = UIDefaults.classes.progress_showWorking();
+		this.#value.classList.toggle(clazz, flag);
+		if (!flag && this.#value.classList.contains(clazz)) {
+			Logger.warn("showWorking flag mismatch");
+		}
 	}
 }
 
@@ -598,18 +524,49 @@ export class ViewDialog extends AbstractView {
 
 	#lastPosition?: DOMRect;
 
+	content!: HTMLElement;
+	header!: HTMLElement;
+	logoIcon!: HTMLElement;
+	title!: HTMLElement;
+	iconbar!: HTMLElement;
+	closeIcon!: HTMLElement;
+	viewArea!: HTMLElement;
+	commandArea!: HTMLElement;
+	resizeThumb!: HTMLElement;
+	progressBar!: HTMLElement;
+	disableOverlay!: HTMLElement;
+
 	listener: Array<(dlg: ViewDialog) => void> = [];
 
 	constructor() {
 		super("");
 	}
 
-	initialize() {
-		this.isInitialized = true;
+	getHtmlTemplate() {
+		const template = `
+			<div data-elem="content" class="view-dialog-cartridge">
+				<div class="view-dialog-head-area">
+					<div data-elem="header" class="view-dialog-header standard-dialog-header">
+						<span data-elem="logoIcon" class="dlg-header-item dlg-logo-icon"></span>
+						<span data-elem="title" class="dlg-header-item dlg-title std-dlg-title"></span>
+						<span data-elem="iconbar" class="wkv-rowcomp dlg-header-item dlg-header-iconbar" style="display: none;"></span>
+						<a-icon data-elem="closeIcon" title="Close" iconname=${Icons.close()} class="dlg-header-action-icon dlg-close-icon"></a-icon>
+					</div>
+					<div data-elem="progressBar" class="vdlg-header-progressbar">
+						<div class="header-progress-value"></div>
+					</div>
+				</div>
+				<div data-elem="viewArea" class="view-dialog-content-area"></div>
+				<div data-elem="commandArea"></div>
+				<div data-elem="resizeThumb" class="view-dialog-resize-thumb"></div>
+				<div data-elem="disableOverlay" class="view-dialog-disable-overlay"></div>
+			</div>
+		`;
+		return template;
 	}
 
-	getElement(id: string) {
-		return findChildOf(this.dialog(), id);
+	initialize() {
+		this.isInitialized = true;
 	}
 
 	createDialogElement(parent: HTMLElement | null = null) {
@@ -632,42 +589,22 @@ export class ViewDialog extends AbstractView {
 	 * the dialog standard layout
 	 */
 	createDefaultContentContainer() {
-		const builder = new UIBuilder()
-			//using this as target for ui builder var collecting
-			//any "varid" gets a property of this
-			.setUICompCollectionMode() //collect UIComps
-			.setElementCollection(this)
-			.setDefaultCompProps(new DefaultCompProps());
 
-		builder.newUICompFor(this.dialog())
-			.addDiv({ varid: "content", clazzes: "view-dialog-cartridge" }, (content) => {
-				content
-					.addDiv({ clazzes: "view-dialog-head-area" }, (headarea) => {
-						headarea.addDiv({ varid: "header", clazzes: "view-dialog-header" }, (header) => {
-							header
-								.addSpan({ varid: "logoIcon", clazzes: ["dlg-header-item", "dlg-logo-icon"] })
-								.addSpan({ varid: "title", clazzes: ["dlg-header-item", "dlg-title"] })
-								.addRowContainer({ varid: "iconbar", clazzes: ["dlg-header-item", "dlg-header-iconbar"] }, (iconbar) => {
-									iconbar.style({ display: "none" })
-								})
-								.addActionIcon({ varid: "closeIcon", iconName: Icons.close(), title: "Close" }, (closeIcon) => {
-									closeIcon.class(["dlg-header-action-icon", "dlg-close-icon"]);
-									onClicked(closeIcon, () => { this.close(); });
-								})
-						})
-						headarea.addDiv({ varid: "progressBar", clazzes: "vdlg-header-progressbar" }, (progressbar) => {
-							progressbar.addDiv({ clazzes: "header-progress-value" })
-						});
-					})
-					.addDiv({ varid: "viewArea", clazzes: "view-dialog-content-area" })
-					.addDiv({ varid: "commandArea" })
-					.addDiv({ varid: "resizeThumb", clazzes: "view-dialog-resize-thumb" })
-					.addDiv({ varid: "disableOverlay", clazzes: "view-dialog-disable-overlay" });
-			});
+		dolem(this.dialog()).addHtml(this.getHtmlTemplate());
+
+		collectUIElementsFrom(this.dialog(), (key, elem) => {
+			if (this.hasOwnProperty(key)) {
+				this[key] = elem;
+			}
+		});
+
+		this.viewElement = this.content;
+
+		onClicked(this.closeIcon, () => { this.close(); });
 	}
 
 	initDragging() {
-		this.#dragHandler = new DialogDragHandler(this, this.header.domElem);
+		this.#dragHandler = new DialogDragHandler(this, this.header);
 		this.#dragHandler.setTriggerFilter((evt: Event) => {
 			return (evt.target as HTMLElement).classList.contains("dlg-header-action-icon");
 		});
@@ -676,18 +613,18 @@ export class ViewDialog extends AbstractView {
 	}
 
 	initResizing() {
-		this.#resizeHandler = new DialogResizeHandler(this.dialog(), this.resizeThumb.domElem);
-		setDisplay(this.resizeThumb.domElem, true);
+		this.#resizeHandler = new DialogResizeHandler(this.dialog(), this.resizeThumb);
+		setDisplay(this.resizeThumb, true);
 		this.#resizeHandler.enabled = true;
 	}
 
 	setTitle(title: string) {
-		this.title.html(title);
+		this.title.innerText = title;
 		return this;
 	}
 
 	showRunning(flag: boolean | null = null) {
-		const classList = (this.progressBar.domElem.firstElementChild as HTMLElement).classList;
+		const classList = (this.progressBar.firstElementChild as HTMLElement).classList;
 		const clazz = "progress-showWorking";
 		if (flag && !classList.contains(clazz)) {
 			classList.add(clazz);
@@ -697,8 +634,8 @@ export class ViewDialog extends AbstractView {
 	}
 
 	setDisabled(flag: boolean, cursor: string | null = null) {
-		this.setDisplay(this.domElem.disableOverlay, flag);
-		if (cursor) { this.disableOverlay.domElem.style.cursor = cursor; }
+		this.setDisplay(this.disableOverlay, flag);
+		if (cursor) { this.disableOverlay.style.cursor = cursor; }
 	}
 
 	dialog(): HTMLDialogElement {
@@ -770,6 +707,9 @@ export class StandardDialog extends ViewDialog {
 
 	inputField!: HTMLInputElement;
 
+	pbOk!: HTMLButtonElement;
+	pbCancel!: HTMLButtonElement;
+
 	constructor(parent: HTMLElement) {
 		super();
 		this.parentElem = parent;
@@ -781,16 +721,20 @@ export class StandardDialog extends ViewDialog {
 		this.createDefaultContentContainer();
 
 		this.dialog().classList.add("standard-dialog");
+		this.header.classList.add("standard-dialog-header");
+		this.title.classList.add("std-dlg-title");
+		this.viewArea.classList.add("standard-dialog-content-area");
 
-		this.header.class(["standard-dialog-header"]);
-		this.title.class(["std-dlg-title"]);
-		this.viewArea.class(["standard-dialog-content-area"])
-		this.commandArea.class(["standard-dialog-command-area"])
-			.addButton({ varid: "pbOk", text: "Ok", clazzes: "std-dlg-button" })
-			.addButton({ varid: "pbCancel", text: "Cancel", clazzes: "std-dlg-button" }, (cancel: UIComp) => { cancel.domElem.autofocus = true; });
+		dolem(this.commandArea).class("standard-dialog-command-area")
+			.add("button", (btn) => {
+				this.pbOk = btn.class("std-dlg-button").html("Ok").elem as HTMLButtonElement;
+			})
+			.add("button", (btn) => {
+				this.pbCancel = btn.class("std-dlg-button").html("Cancel").elem as HTMLButtonElement;
+				this.pbCancel.autofocus = true;
+			})
 
 		this.initDragging();
-
 		this.isInitialized = true;
 	}
 
@@ -804,11 +748,6 @@ export class StandardDialog extends ViewDialog {
 			this.close();
 			cb(null);
 		});
-
-		onClicked(this.closeIcon, () => {
-			this.close();
-			cb(null);
-		});
 	}
 
 	capturePosition() {
@@ -816,29 +755,30 @@ export class StandardDialog extends ViewDialog {
 	}
 
 	openConfirmation(msg: DialogMessage, cb: (value: boolean) => void) {
-		this.pbOk.html("Yes");
-		this.pbCancel.html("No");
+		this.pbOk.innerText = "Yes";
+		this.pbCancel.innerText = "No";
 		this.#setupStandardActions<boolean>((value) => cb(value ?? false));
 
 		this.setTitle(msg.title ? msg.title : "Confirmation required");
-		this.viewArea.html(`<p>${msg.message}</p>`);
+		this.viewArea.innerHTML = `<p>${msg.message}</p>`;
 
 		this.openModal(null);
 	}
 
 	openInput(msg: DialogMessage, cb: (value: string) => void) {
-		this.pbOk.html("Ok");
-		this.pbCancel.html("Cancel");
+		this.pbOk.innerText = "Ok";
+		this.pbCancel.innerText = "Cancel";
 		const inputId = "standard-dialog-input";
 
 		const value = msg.data ? msg.data : "";
 
 		this.#setupStandardActions<string>((value) => cb(value ?? ""), true);
 		this.setTitle(msg.title ? msg.title : "Input");
-		this.viewArea.html(`<p class="std-inputdlg-text">${msg.message}</p>
-			<input type="text" id="${inputId}" class="std-dlg-textfield" value="${value}">`);
+		this.viewArea.innerHTML = `<p class="std-inputdlg-text">${msg.message}</p>
+			<input type="text" id="${inputId}" class="std-dlg-textfield" value="${value}">`;
 
-		this.inputField = findChildOf(this.dialog(), inputId) as HTMLInputElement;
+		//this.inputField = findChildOf(this.dialog(), inputId) as HTMLInputElement;
+		this.inputField = this.querySelect(`#${inputId}`) as HTMLInputElement;
 
 		this.openModal(null);
 		this.inputField.focus();
@@ -848,7 +788,7 @@ export class StandardDialog extends ViewDialog {
 
 /**
  */
-export class WorkViewTableHandler {
+export class SimpleTableHandler {
 	tableElem: HTMLTableElement;
 	tableBody: HTMLTableSectionElement;
 	tableData: TableData | null = null;
@@ -879,7 +819,7 @@ export class WorkViewTableHandler {
 				const col: HTMLTableCellElement = document.createElement("td");
 				col.className = "wkv";
 				col.innerHTML = colVal;
-				(col as JSObject).value = colKey;
+				(col as TableCellElement).value = colKey;
 				onClicked(col, (evt) => { this.tableData?.cellClick(rowKey, colKey, evt); });
 				onDblClicked(col, (evt) => { this.tableData?.cellDblClick(rowKey, colKey, evt); });
 				row.appendChild(col);
@@ -923,36 +863,68 @@ export class WorkViewTableHandler {
 		});
 	}
 
-	newCellInputField(props: JSObject = {}) {
-		const comp: HTMLSpanElement = document.createElement('span');
+	//TODO: refactoring table ctrl
+	newCellInputField(cellComp: TableCellInputComp) {
 		const ctrl: HTMLInputElement = document.createElement('input');
 
-		props = { clazz: "wkv-tblcell-edit-tf", booleanValue: null, datalist: [], ...props };
+		//props = { ...props };
 
-		(ctrl as JSObject).comp = comp;
 		ctrl.type = "text";
-		ctrl.classList.add(props.clazz ? props.clazz : "wkv-tblcell-edit-tf");
-		comp.append(ctrl);
+		ctrl.classList.add(cellComp.clazz ? cellComp.clazz : "wkv-tblcell-edit-tf");
 
-		if (props?.booleanValue != null) {
+		let datalistElem: HTMLDataListElement | null = null;
+
+		if (cellComp?.booleanValue != null) {
 			ctrl.type = "checkbox";
-			ctrl.checked = props.booleanValue;
+			ctrl.checked = cellComp.booleanValue;
 			ctrl.style.width = "20px";
 			onClicked(ctrl, () => { ctrl.value = typeUtil.stringFromBoolean(ctrl.checked) ?? "" });
-		} else if (props.datalist?.length > 0) {
-			let item = null;
-			const dataElem = document.createElement("datalist");
-			dataElem.id = newUIId();
-			props.datalist.forEach((entry: string) => {
-				item = document.createElement("option");
+		} else if (cellComp.datalist?.length > 0) {
+			datalistElem = document.createElement("datalist");
+			datalistElem.id = newUId();
+			cellComp.datalist.forEach((entry: string) => {
+				const item = document.createElement("option");
 				item.value = entry;
-				dataElem.append(item);
+				datalistElem!.append(item);
 			});
-			ctrl.setAttribute("list", dataElem.id);
-			comp.append(dataElem);
+			ctrl.setAttribute("list", datalistElem.id);
 		}
-		return ctrl;
+		return { input: ctrl, datalist: datalistElem };
 	}
+}
+
+/**
+ * Table cell input component wrapper
+ */
+export class TableCellInputComp {
+	ctrl: HTMLInputElement | null;
+	clazz: string;
+	booleanValue: boolean | null;
+	datalist: string[];
+
+	constructor() {
+		this.ctrl = null;
+		this.clazz = "";
+		this.booleanValue = null;
+		this.datalist = [];
+	}
+	setClass(clazz: string) {
+		this.clazz = clazz;
+		return this;
+	}
+	setBooleanValue(booleanValue: boolean | null) {
+		this.booleanValue = booleanValue;
+		return this;
+	}
+	setDatalist(datalist: string[]) {
+		this.datalist = datalist;
+		return this;
+	}
+	setCtrl(ctrl: HTMLInputElement) {
+		this.ctrl = ctrl;
+		return this;
+	}
+
 }
 
 /**
@@ -1067,6 +1039,10 @@ export class SplitBarHandler {
 		this.orientation = "h";
 		this.typeClass = this.orientation + "split";
 		return this;
+	}
+
+	getSplitter(): HTMLElement {
+		return this.splitter;
 	}
 
 	#setOverlayActive(flag: boolean) {
@@ -1418,3 +1394,16 @@ export class AttachmentHandler {
 	}
 
 }
+
+/**
+ * A simple data binding between a control and a property.
+ */
+export class DataBinding {
+	ctrl: ValueComp;
+	property: string;
+	constructor(ctrl: ValueComp, property: string) {
+		this.ctrl = ctrl;
+		this.property = property;
+	}
+}
+

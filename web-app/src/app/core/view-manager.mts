@@ -38,7 +38,7 @@ export class WorkbenchViewManager {
 	closeView(view: WorkView | string) {
 		let viewEntry: ViewEntry;
 		if (view instanceof WorkView) {
-			viewEntry = this.#registeredViews[view.id];
+			viewEntry = this.#registeredViews[view.getViewId()];
 		} else {
 			viewEntry = this.#registeredViews[view];
 		}
@@ -51,19 +51,20 @@ export class WorkbenchViewManager {
 	}
 
 	#resolveViewRegistration(view: WorkView, cb: (viewEntry: ViewEntry) => void) {
-		let viewEntry = this.#registeredViews[view.id];
+		let viewEntry = this.#registeredViews[view.getViewId()];
 		if (viewEntry) {
 			cb(viewEntry);
 		} else {
 			viewEntry = { view: view, cart: null };
-			this.#registeredViews[view.id] = viewEntry;
+			this.#registeredViews[view.getViewId()] = viewEntry;
 			if (Object.hasOwn(view, "viewManager") && !view.viewManager) {
 				view.viewManager = this;
 			}
 
 			view.getViewElement((element) => {
-				const viewCart = this.#createViewCartridge(view.id, element);
+				const viewCart = this.#createViewCartridge(view.getViewId(), element);
 				this.#workarea.prepend(viewCart);
+				view.initialize();
 				cb(viewEntry);
 			});
 		}
@@ -139,7 +140,7 @@ export class WorkbenchViewManager {
 
 	moveView(view: WorkView, position: string) {
 		const elemCount = this.#workarea.children.length;
-		const viewCart = this.#registeredViews[view.id].cart;
+		const viewCart = this.#registeredViews[view.getViewId()].cart;
 		if (!viewCart) { return; }
 
 		if (Number.isNaN(Number.parseInt(position))) {

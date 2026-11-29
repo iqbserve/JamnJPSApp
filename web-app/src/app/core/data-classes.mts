@@ -1,7 +1,5 @@
 /* Authored by iqbserve.de */
 
-/* Types */
-import type { JSObject } from "types/commons";
 
 /**
  * Some simple data classes.
@@ -21,7 +19,7 @@ export class WsoCommonMessage {
 	error = "";
 	//payload
 	bodydata = "";
-	attachments: JSObject = {};
+	attachments: Record<string, unknown> = {};
 
 	constructor(reference: string) {
 		this.reference = reference;
@@ -56,7 +54,7 @@ export class CommandDef {
 	title = "";
 	command = "";
 	script = "";
-	options: JSObject = { args: false };
+	options: Record<string, unknown> = { args: false };
 
 	constructor(title: string, command: string, script: string) {
 		this.title = title;
@@ -117,3 +115,4 @@ export class DataFile {
 		this.data = data;
 	}
 }
+

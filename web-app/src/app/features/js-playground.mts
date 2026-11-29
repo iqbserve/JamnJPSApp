@@ -3,9 +3,6 @@
 import { Logger } from 'core/logging.mjs';
 import { NL, newSimpleId, FileDataReader, BackendServerUrl, OriginServerUrl } from 'core/tools.mjs';
 import { WorkView, ViewDialog, SplitBarHandler, AttachmentHandler } from 'core/view-classes.mjs';
-import { UIBuilder, onClicked, onChange } from 'core/uibuilder.mjs';
-import type { UIComp } from 'core/uibuilder.mjs';
-import { WorkViewHtml } from 'core/view-templates.mjs';
 import * as Webapi from 'app/core/webapi.mjs';
 import * as Icons from 'core/icons.mjs';
 
@@ -13,8 +10,9 @@ import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
 import { WbProperties } from 'config/wbapp-properties.mjs';
 import { DataFile } from 'app/core/data-classes.mjs';
 
-/* Types */
-import type { JSObject } from 'types/commons';
+import { dolem, createDomElementFrom, querySelect, UIDefaults, onClicked, onChange, newUId, collectUIElementsFrom } from 'app/core/uitools.mjs';
+import { ActionIcon, ButtonComp, CheckBoxComp, ComboboxComp, IconbarComp, RadioButtonComp, TextareaComp } from 'app/core/uicomponents.mjs';
+
 
 function playgroundUrl(dest: string) {
 	return BackendServerUrl(`/vres/playground/${dest}`);
@@ -67,22 +65,24 @@ class PlaygroundView extends WorkView {
 	scriptDataFile: DataFile | null = null;
 	lastRequest: PlaygroundRequest | null = null;
 
-	//member objects to collect ui elements and ui objects from the builder
-	elem: JSObject = {};
-	uiobj: JSObject = {};
+	rbSnippetMode!: RadioButtonComp;
+	rbModuleMode!: RadioButtonComp;
+	cbKeep!: CheckBoxComp;
+	tfRunMethod!: ComboboxComp;
+	runIconbar!: IconbarComp;
+	iconScriptSource!: ActionIcon;
+	pbRun!: ButtonComp;
+	editorContainer!: HTMLElement;
 
-	//side panel 
-	spMainPanel!: HTMLElement;
-	spDataPanel!: HTMLElement;
-
-	styles!: { taFontSize: string };
-
+	sidePanelContent!: HTMLElement;
+	taArgs!: TextareaComp;
+	taOutput!: TextareaComp;
 	previewDialog!: PreviewDialog;
-	iconPreview?: HTMLElement;
+	iconPreview!: ActionIcon;
+	ulAttachments!: HTMLUListElement;
 
-	constructor(id: string) {
-		super(id, null);
-		this.viewSource.setHtml(WorkViewHtml());
+	constructor(viewId: string) {
+		super(viewId);
 	}
 
 	initialize() {
@@ -92,16 +92,14 @@ class PlaygroundView extends WorkView {
 		this.refId = newSimpleId();
 		PlainJSContext.refId = this.refId;
 
-		this.viewHeader.menu((menu) => {
-			menu.addItem("Open as Standalone window", () => {
-				const url = OriginServerUrl(`/workbench.html?config=playground`);
-				window.open(url, "jamn-workbench", "resizable=yes");
-			}, { separator: "top" });
-		});
+		this.viewMenu.addItem("Open as Standalone window", () => {
+			const url = OriginServerUrl(`/workbench.html?config=playground`);
+			window.open(url, "jamn-workbench", "resizable=yes");
+		}, { separator: "top" });
 
 		this.createUI();
 
-		this.attachmentHandler = new AttachmentHandler(this.elem.lstAttachments);
+		this.attachmentHandler = new AttachmentHandler(this.ulAttachments);
 		this.attachmentFileReader = new FileDataReader("text/*, .json, .txt", (dataFile: DataFile) => {
 			this.attachmentHandler.addData(dataFile);
 		});
@@ -115,7 +113,6 @@ class PlaygroundView extends WorkView {
 
 		this.previewDialog = new PreviewDialog(this.viewElement);
 		this.previewDialog.listener.push((dlg: ViewDialog) => { this.onPreview(dlg) });
-
 	}
 
 	setTitle(titleInfo: string) {
@@ -128,138 +125,174 @@ class PlaygroundView extends WorkView {
 	 */
 	createUI() {
 
-		const builder = new UIBuilder()
-			//set the objects to hold all control dom elements with a varid
-			.setElementCollection(this.elem)
-			// and other things like e.g. datalists or "data-bind" infos
-			.setObjectCollection(this.uiobj)
-			//set default styles
-			.setCompPropDefaults((props) => {
-				props.apply(["label"], { styleProps: { "min-width": "80px", "max-width": "80px", "width": "80px" } });
-			});
+		const workarea = this.viewWorkarea;
+		const cls = UIDefaults.classes;
+		const lb_style = "min-width: 80px; max-width: 80px; width: 80px;";
+		const modeGroup = "js-mode-group";
 
-		this.styles = {
-			taFontSize: "12px"
-		};
+		dolem(workarea).style({ "flex-direction": "column", "gap": "10px" }).addHtml(`
+			<span class="${cls.wkv_rowcomp()}">
+				<labeltext class="${cls.wkv_label_ctrl()}" style="${lb_style}">Options:</labeltext>
+				<radio-button-comp data-elem="rbSnippetMode" label="Snippet mode" group="${modeGroup}"></radio-button-comp>
+				<span style="height: 20px; padding-left: 10px; margin-right: 10px; border-right: 1px solid var(--border-gray);"></span>
+				<radio-button-comp data-elem="rbModuleMode" label="Module mode" group="${modeGroup}"></radio-button-comp>
+				<check-box-comp data-elem="cbKeep" label="Debug keep"></check-box-comp>
+			</span>
 
-		const comps: JSObject = {};
-		this.createWorkareaLayout(builder, comps);
+			<span class="${cls.wkv_rowcomp()}" style="gap: 15px;">
+				<button-comp data-elem="pbRun" iconname="${Icons.run()}" text="editor code" title="Run editor script code">
+					<label style="${lb_style}">Run:</label>
+				</button-comp>
+				<combobox-comp data-elem=tfRunMethod options="main, run, default, ' '">					
+					<input style="width: 150px;" placeholder="method: main, run, ... etc." title="Method to be called for running the Module" />
+				</combobox-comp>
 
-		this.createEditorComp(builder, comps.waMain);
-		this.createEditor(this.elem.editorContainer);
+				<iconbar-comp data-elem="runIconbar" style="gap: 15px;">
+					<a-icon iconname="${Icons.filetypeJS()}" title="Open/load a local JavaScript File (*.js, *.mjs) ..." style="font-size: 24px; margin-right: 10px;"></a-icon>
+					<a-icon iconname="${Icons.save()}" title="Save current editor code to file ..."></a-icon>
+					<a-icon iconname="${Icons.clipboardAdd()}" title="Copy code to clipboard"></a-icon>
+					<span style="height: 20px; padding-left: 10px; margin-right: 10px; border-right: 1px solid var(--border-gray);"></span>
+					<a-icon iconname="${Icons.pencilNew()}" title="New script - Clear/Delete entire editor content"></a-icon>
+				</iconbar-comp>
+			</span>
 
-		this.createSidePanel(builder);
+			<span data-elem="editorArea" class="${cls.wkv_colcomp()}" style="border: 1px solid var(--border-gray); overflow-x: auto;">
+				<div data-elem="editorContainer" style="width: 100%; height: 300px; min-height: 200px;"></div>
+				<div data-elem="editorSplitter" class="${cls.splitter(cls.hsplit())}" style="width: 100%; border-bottom: 2px solid var(--border-gray)"></div>
+			</span>
 
-		this.onModeChange();
-	}
+			<style>
+				[data-elem="editorArea"]:hover {
+					border: 1px solid var(--wkv-ctrl-border-focus) !important;
+				}
+			</style>
 
-	/**
-	 */
-	createWorkareaLayout(builder: UIBuilder, comps: JSObject) {
-		builder.newUICompFor(this.viewWorkarea)
-			.addColContainer({ elemType: "div", clazzes: ["flex-one"] }, (waMain) => {
-				waMain.style({ height: "100%", gap: "10px" })
-				comps.waMain = waMain;
-			})
-	}
+		`);
 
-	/**
-	 */
-	createEditorOptionsComp(builder: UIBuilder, target: UIComp) {
-		builder.newUIComp()
-			.addLabel({ elemType: "labelText", text: "Options:" })
-			.addGroup({}, (group) => {
-				group.style({ "flex-direction": "row", "margin-bottom": "0px" })
-					.addRadioButton({ varid: "rbSnippetMode", name: "modeGroup", value: "snippetMode" }, (rb) => {
-						rb.style({ "margin-right": "10px" });
-						onChange(rb, () => { this.onModeChange() });
-					})
-					.addLabel({ text: "Snippet mode", title: this.getText("snippetMode"), name: "lbSnippetMode" }, (lb) => {
-						lb.style({ "min-width": "fit-content", "padding-right": "15px", "border-right": "1px solid var(--border-gray)" })
-							.linkToElement(this.elem.rbSnippetMode)
-					})
-					.addRadioButton({ varid: "rbModuleMode", name: "modeGroup", value: "moduleMode" }, (rb) => {
-						rb.style({ "margin-right": "10px" });
-						onChange(rb, () => { this.onModeChange() });
-					})
-					.addLabel({ text: "Module mode", title: this.getText("moduleMode"), name: "lbModuleMode" }, (lb) => {
-						lb.style({ "min-width": "fit-content" })
-							.linkToElement(this.elem.rbModuleMode)
-					})
-			})
+		collectUIElementsFrom(workarea, (key, elem) => {
+			if (this.hasOwnProperty(key)) {
+				this[key] = elem;
+			}
+		});
 
-			.addCheckBox({ varid: "cbKeep" }, (cb) => { cb.style({ "margin-right": "10px" }) })
-			.addLabel({ text: "Debug keep", title: this.getText("keep"), name: "lbKeep" }, (lb) => {
-				lb.style({ "min-width": "fit-content", "margin-right": "15px" })
-					.linkToElement(this.elem.cbKeep)
-			})
-			.appendTo(target.getDomElem());
+		this.iconScriptSource = this.runIconbar.getIcon(Icons.filetypeJS());
 
-		this.elem.rbSnippetMode.checked = true;
-	}
+		this.pbRun.setAction(() => { this.runCurrentCode() });
 
-	/**
-	 */
-	createEditorRunComp(builder: UIBuilder, target: UIComp) {
-		builder.newUIComp()
-			.addLabelButton({ text: "Run:" },
-				{ varid: "pbRun", iconName: Icons.run(), text: "editor code", title: "Run script code" }, (label, pbRun) => {
-					onClicked(pbRun, () => { this.runCurrentCode() });
-				})
-			.addTextField({ varid: "tfRunMethod", datalist: ["main", "run", "default", " "] }, (tf) => {
-				tf.style({ "margin-left": "15px", width: "150px" }).attrib({ placeholder: "method: main, run, ... etc.", title: "Method to be called for running the Module" });
-			})
-			.addRowContainer((comp) => {
-				comp.style({ "margin-left": "20px", "padding-left": "15px", "border-left": "1px solid var(--border-gray)", gap: "15px", "align-items": "center" })
-					.addActionIcon({ varid: "icoScriptSource", iconName: Icons.filetypeJS(), title: "Open/load a local JavaScript File (*.js, *.mjs) ..." }, (icon) => {
-						icon.style({ "font-size": "26px" })
-						onClicked(icon, () => { this.scriptFileReader.chooseFile() });
-					})
-					.addActionIcon({ varid: "icoCodeSave", iconName: Icons.save(), title: "Save current editor code to file ..." }, (icon) => {
-						onClicked(icon, () => { this.saveEditorCode(); });
-					})
-			})
+		onChange(this.rbSnippetMode, () => { this.onModeChange() });
+		onChange(this.rbModuleMode, () => { this.onModeChange() });
+		this.rbSnippetMode.setValue("true");
 
+		onClicked(this.runIconbar.getIcon(Icons.filetypeJS()), () => { this.scriptFileReader.chooseFile() });
+		onClicked(this.runIconbar.getIcon(Icons.save()), () => { this.saveEditorCode() });
+		onClicked(this.runIconbar.getIcon(Icons.clipboardAdd()), () => { this.copyEditorCodeToClipboard() });
+		onClicked(this.runIconbar.getIcon(Icons.pencilNew()), () => { this.askForCodeClearing() });
 
-			.addRowContainer((iconBar) => {
-				iconBar.style({ "margin-left": "40px", "align-items": "center", "gap": "15px" })
-					.addActionIcon({ varid: "icoEditorCodeToClipboard", iconName: Icons.clipboardAdd(), title: "Copy code to clipboard" }, (icon) => {
-						onClicked(icon, () => { this.copyEditorCodeToClipboard(); });
-					})
-					.addActionIcon({ varid: "icoClearCode", iconName: Icons.pencilNew(), title: "New script - Clear/Delete entire editor content" }, (icon) => {
-						onClicked(icon, () => { this.askForCodeClearing(); });
-					})
-			})
-
-			.appendTo(target.getDomElem());
-	}
-
-	/**
-	 */
-	createEditorComp(builder: UIBuilder, target: UIComp) {
-
-		this.createEditorOptionsComp(builder, target);
-		this.createEditorRunComp(builder, target);
-
-		let splitterElem!: HTMLElement;
-
-		builder.newUIComp()
-			.style({ "align-items": "flex-start", width: "100%" })
-			.addColContainer((comp) => {
-				comp.style({ width: "100%", "overflow-x": "auto", border: "1px solid var(--border-gray)", "margin-bottom": "20px" })
-					.addDiv({ varid: "editorContainer" }, (div) => {
-						div.style({ "height": "300px", "min-height": "200px" })
-					})
-					.addDiv({ clazzes: ["splitter", "hsplit"] }, (splitter) => {
-						splitterElem = splitter.style({ width: "100%", "border-bottom": "1px solid var(--border-gray)" }).domElem;
-					})
-			})
-			.appendTo(target.getDomElem());
-
-		new SplitBarHandler(splitterElem)
-			.setCompBefore(this.elem.editorContainer)
+		const splitter = querySelect(workarea, "[data-elem=editorSplitter]") as HTMLElement;
+		new SplitBarHandler(splitter)
+			.setCompBefore(this.editorContainer)
 			.setToHorizontalOrientation()
 			.build();
+
+
+		this.createEditor(this.editorContainer);
+		this.createSidePanel();
+	}
+
+	/**
+	 */
+	createSidePanel() {
+		this.installSidePanel().setWidth("350px");
+		//show it opened
+		this.toggleSidePanel();
+
+		const cls = UIDefaults.classes;
+		const sidepanelContentId = newUId("sidepanel-main-");
+
+		this.sidePanelContent = createDomElementFrom(`<div id="${sidepanelContentId}" class="${cls.wkv_colcomp()}"></div>`);
+
+		dolem(this.sidePanelContent).addHtml(`
+				<iconbar-comp data-elem="iconbarSidepanel" style="flex-direction: row-reverse; height: 20px; padding-right: 10px; overflow: hidden; border-bottom: 1px solid var(--border-gray)">
+					<a-icon iconname="${Icons.eye()}" title="Show/Hide Preview panel"></a-icon>
+				</iconbar-comp>
+
+				<div data-elem="sidepanelTopArea" class="${cls.wkv_colcomp()}" style="margin: 5px; gap: 10px; overflow: hidden;">
+					<textarea-comp data-elem="taArgs" placeholder="<no args>" style="flex-direction: column; align-items: start; gap: 5px;">
+						<label>Args:</label>
+						<textarea class="panel-textarea"></textarea>
+					</textarea-comp>
+					<span class="${cls.wkv_rowcomp()}">
+						<label-text class="${cls.wkv_label_ctrl()}">Attachments:</label-text>
+						<iconbar-comp data-elem="iconbarAttachments" style="gap: 10px;">
+							<a-icon iconname="${Icons.trash()}" title="Add attachment"></a-icon>
+							<a-icon iconname="${Icons.plusNew()}" title="Remove attachment"></a-icon>
+						</iconbar-comp>
+					</span>
+					<ul data-elem="ulAttachments" class="${cls.wkv_list_ctrl()}" style="margin: 0px; padding: 10px;"></ul>
+				</div>
+				
+				<div data-elem="sidepanelSplitter" class="${cls.splitter(cls.hsplit())}" style="width: 100%; margin-top: 10px; margin-bottom: 10px; border-top: 2px solid var(--border-gray);"></div>
+				
+				<div data-elem="sidepanelBottomArea" class="${cls.wkv_colcomp()}" style="margin: 5px; gap: 10px;">
+					<span class="${cls.wkv_rowcomp()}">
+						<label-text class="${cls.wkv_label_ctrl()}">Output:</label-text>
+						<iconbar-comp data-elem="iconbarOutput" style="gap: 10px;">
+							<a-icon iconname="${Icons.trash()}" title="Clear output"></a-icon>
+							<a-icon iconname="${Icons.clipboardAdd()}" title="Copy output to clipboard"></a-icon>
+							<a-icon iconname="${Icons.save()}" title="Save output to a file"></a-icon>
+						</iconbar-comp>
+					</span>					
+					<textarea-comp data-elem="taOutput">
+						<label style="display: none;"></label>
+						<textarea class="panel-textarea" style="height: 200px;"></textarea>
+					</textarea-comp>
+				</div>
+
+			<style>
+
+				@scope (#${sidepanelContentId}) {
+					label, label-text {
+						width: 80px;
+					}
+					.panel-textarea {
+						box-sizing: border-box; 
+						resize: vertical;
+						font-size: 12px;
+						font-family: var(--console-font);
+					}
+				}
+			</style>
+			`
+		);
+
+		this.sidePanel?.setViewElement(this.sidePanelContent);
+
+		collectUIElementsFrom(this.sidePanelContent, (key, elem) => {
+			if (this.hasOwnProperty(key)) {
+				this[key] = elem;
+			}
+		});
+
+		const iconbarSidepanel = querySelect(this.sidePanelContent, "[data-elem=iconbarSidepanel]") as IconbarComp;
+		const iconbarAttachments = querySelect(this.sidePanelContent, "[data-elem=iconbarAttachments]") as IconbarComp;
+		const iconbarOutput = querySelect(this.sidePanelContent, "[data-elem=iconbarOutput]") as IconbarComp;
+
+		this.iconPreview = iconbarSidepanel.getIcon(Icons.eye());
+		onClicked(this.iconPreview, () => this.togglePreview());
+
+		onClicked(iconbarAttachments.getIcon(Icons.plusNew()), () => { this.attachmentFileReader.chooseFile() });
+		onClicked(iconbarAttachments.getIcon(Icons.trash()), () => { this.attachmentHandler.removeAllData() });
+
+		onClicked(iconbarOutput.getIcon(Icons.save()), () => { this.saveOutput(); });
+		onClicked(iconbarOutput.getIcon(Icons.clipboardAdd()), () => { this.copyOutputToClipboard(); });
+		onClicked(iconbarOutput.getIcon(Icons.trash()), () => { this.clearOutput(); });
+
+		new SplitBarHandler(querySelect(this.sidePanelContent, "[data-elem=sidepanelSplitter]"))
+			.setCompBefore(querySelect(this.sidePanelContent, "[data-elem=sidepanelTopArea]"))
+			.setCompAfter(querySelect(this.sidePanelContent, "[data-elem=sidepanelBottomArea]"))
+			.setToHorizontalOrientation()
+			.build();
+
 	}
 
 	/**
@@ -314,159 +347,6 @@ class PlaygroundView extends WorkView {
 		});
 	}
 
-	/**
-	 * Start building Sidepanel
-	 */
-	createSidePanel(builder: UIBuilder) {
-		this.installSidePanel(null).setWidth("350px");
-		//show it opened
-		this.toggleSidePanel();
-
-		const comps: JSObject = {};
-		this.createSPanelMainLayout(builder, comps);
-		this.createSPanelHeadComp(builder, comps.sidePanelHead);
-
-		this.createSPDataPanel(builder);
-
-		this.sidePanel?.setViewComp(this.spMainPanel);
-	}
-
-	/**
-	 */
-	createSPanelMainLayout(builder: UIBuilder, comps: JSObject) {
-		const panelComp = builder.newUIComp("blankComp").class(["col-comp"]).attrib({ name: "sidePanelMain" });
-
-		this.spMainPanel = panelComp
-			.addRowContainer({ elemType: "div", name: "sidePanelHead" }, (head) => {
-				head.style({ "flex-direction": "row-reverse", height: "20px", overflow: "hidden", "border-bottom": "1px solid var(--border-gray)" });
-				comps.sidePanelHead = head;
-			})
-			.getDomElem();
-	}
-
-	/**
-	 */
-	createSPanelHeadComp(builder: UIBuilder, target: UIComp) {
-		builder.newUICompFor(target.domElem)
-			.addRowContainer({ varid: "spanelIconBar" }, (iconBar) => {
-				iconBar.style({ "margin-right": "10px", "align-items": "center" })
-				iconBar.addActionIcon({ varid: "icoOpenPreview", iconName: Icons.eye(), title: "Show/Hide Preview panel" }, (icon) => {
-					onClicked(icon, () => this.togglePreview());
-				})
-			});
-	}
-
-	/**
-	 */
-	createSPDataPanel(builder: UIBuilder) {
-		const comps: JSObject = {};
-		this.createSPDataPanelLayout(builder, comps)
-		this.createSPDataPanelArgsComp(builder, comps.dataPanelTop);
-		this.createSPDataPanelAttachmentsComp(builder, comps.dataPanelTop);
-		this.createSPDataPanelOutputComp(builder, comps.dataPanelBottom);
-
-		this.spMainPanel.append(this.spDataPanel);
-	}
-
-	/**
-	 */
-	createSPDataPanelLayout(builder: UIBuilder, comps: JSObject) {
-		let splitterElem!: HTMLElement;
-
-		const panelComp = builder.newUIComp("blankComp").class(["col-comp"]).attrib({ name: "spDataPanel" });
-
-		this.spDataPanel = panelComp
-			.addColContainer({ elemType: "div", name: "dataPanelTop" }, (top) => {
-				top.style({ gap: "10px", margin: "5px", overflow: "hidden" });
-				comps.dataPanelTop = top;
-			})
-			.addDiv({ clazzes: ["splitter", "hsplit"] }, (splitter) => {
-				splitterElem = splitter
-					.style({ width: "100%", "margin-top": "10px", "margin-bottom": "10px", "border-top": "2px solid var(--border-gray)" }).domElem;
-			})
-			.addColContainer({ elemType: "div", name: "dataPanelBottom" }, (bottom) => {
-				bottom.style({ gap: "10px", margin: "5px" })
-				comps.dataPanelBottom = bottom;
-			})
-			.getDomElem();
-
-		new SplitBarHandler(splitterElem)
-			.setCompBefore(comps.dataPanelTop.domElem)
-			.setCompAfter(comps.dataPanelBottom.domElem)
-			.setToHorizontalOrientation()
-			.build();
-	}
-
-	/**
-	 */
-	createSPDataPanelArgsComp(builder: UIBuilder, target: UIComp) {
-		let argsLabel!: UIComp;
-		builder.newUIComp("colComp")
-			.addLabel({ text: "Args:", name: "lbArgs" }, (label) => { argsLabel = label })
-			.addTextArea({ varid: "taArgs" }, (textarea) => {
-				textarea.class("wkv-args-textarea-ctrl")
-					.title("Arguments")
-					.style({ resize: "none", "height": "45px", "text-align": "left", width: "auto", "margin-top": "5px" })
-					.attrib({ placeholder: "<no args>", autocorrect: "off", autocapitalize: "off", spellcheck: false })
-					.linkToLabel(argsLabel);
-			})
-			.appendTo(target.getDomElem());
-	}
-
-	/**
-	 */
-	createSPDataPanelAttachmentsComp(builder: UIBuilder, target: UIComp) {
-		builder.newUIComp()
-			.style({ "align-items": "flex-start" })
-			.addLabel({ elemType: "labelText", text: "Attachments:", name: "lbAttachments" })
-			.addRowContainer((iconBar) => {
-				iconBar.style({ "align-items": "center", "justify-content": "left", "gap": "15px" })
-					.addActionIcon({ varid: "icoRemoveAllAttachments", iconName: Icons.trash(), title: "Remove all Attachments" })
-					.addActionIcon({ varid: "icoAddAttachment", iconName: Icons.plusNew(), title: "Add Attachment" });
-			})
-			.appendTo(target.getDomElem());
-
-		builder.newUIComp()
-			.addList({ varid: "lstAttachments" }, (list) => {
-				list.style({ "width": "100%", "padding": "10px", "margin": "0" })
-			})
-			.appendTo(target.getDomElem());
-
-		onClicked(this.elem.icoAddAttachment, () => { this.attachmentFileReader.chooseFile() });
-		onClicked(this.elem.icoRemoveAllAttachments, () => { this.attachmentHandler.removeAllData() });
-	}
-
-	/**
-	 */
-	createSPDataPanelOutputComp(builder: UIBuilder, target: UIComp) {
-		let outputLabel!: UIComp;
-		builder.newUIComp()
-			.style({ "align-items": "flex-start" })
-			.addLabel({ text: "Output:", name: "lbOutput" }, (label) => { outputLabel = label })
-			.addRowContainer((iconBar) => {
-				iconBar.style({ "align-items": "center", "gap": "15px", "flex-direction": "row-reverse" })
-					.addActionIcon({ varid: "icoOutputSave", iconName: Icons.save(), title: "Save current output to a file" }, (icon) => {
-						onClicked(icon, () => { this.saveOutput(); });
-					})
-					.addActionIcon({ varid: "icoOutputToClipboard", iconName: Icons.clipboardAdd(), title: "Copy current output to clipboard" }, (icon) => {
-						onClicked(icon, () => { this.copyOutputToClipboard(); });
-					})
-					.addActionIcon({ varid: "icoOutputDelete", iconName: Icons.trash(), title: "Delete current output" }, (icon) => {
-						onClicked(icon, () => { this.clearOutput(); });
-					});
-			})
-			.appendTo(target.getDomElem());
-
-		builder.newUIComp()
-			.style({ "align-items": "flex-start" })
-			.addTextArea({ varid: "taOutput", title: "Script Output" }, (textarea) => {
-				textarea.class("wkv-output-textarea-ctrl").attrib({ disabled: true, autocorrect: "off", autocapitalize: "off", spellcheck: false })
-					.style({ resize: "vertical", "min-width": "unset", "min-height": "50px", height: "200px", "text-align": "left", "font-size": this.styles.taFontSize })
-					.linkToLabel(outputLabel);
-			})
-			.appendTo(target.getDomElem());
-	}
-
 	/** END UI *****************************************************************/
 
 	toggleCollapsed() {
@@ -487,14 +367,14 @@ class PlaygroundView extends WorkView {
 	}
 
 	onPreview(dlg: ViewDialog) {
-		this.elem.icoOpenPreview.switch({ flag: dlg.isOpen() });
+		this.iconPreview.switch({ flag: dlg.isOpen() });
 	}
 
 	/**
 	 */
 	setRunning(flag: boolean) {
 		super.setRunning(flag);
-		this.elem.pbRun.disabled = flag;
+		//this.pbRun.setEnabled(!flag);
 	}
 
 	/**
@@ -502,18 +382,18 @@ class PlaygroundView extends WorkView {
 	setScript(scriptFile: DataFile | null) {
 		if (scriptFile) {
 			this.scriptDataFile = scriptFile;
-			this.elem.pbRun.innerHTML = this.scriptDataFile.name;
-			this.elem.icoScriptSource.style.color = "green";
+			this.iconScriptSource.style.color = "green";
 			CodeEditor.instance?.setValue(this.scriptDataFile.data ?? "");
 			if (this.scriptDataFile.name.endsWith(".mjs")) {
-				this.elem.rbModuleMode.click();
+				this.rbModuleMode.setValue("true");
 			} else {
-				this.elem.rbSnippetMode.click();
+				this.rbSnippetMode.setValue("true");
 			}
+			this.pbRun.setText(this.scriptDataFile.name);
 		} else {
+			this.pbRun.setText("editor code");
 			this.scriptDataFile = null;
-			this.elem.pbRun.innerHTML = "editor code";
-			this.elem.icoScriptSource.style.color = "";
+			this.iconScriptSource.style.color = "";
 		}
 	}
 
@@ -521,20 +401,19 @@ class PlaygroundView extends WorkView {
 	 */
 	onModeChange() {
 		if (this.hasSnippetMode()) {
-			this.elem.cbKeep.checked = false;
-			this.elem.cbKeep.disabled = true;
-			this.elem.tfRunMethod.disabled = true;
-			this.elem.tfRunMethod.value = "";
+			this.cbKeep.setEnabled(false);
+			this.tfRunMethod.setEnabled(false);
+			this.tfRunMethod.setValue("");
 		} else {
-			this.elem.cbKeep.disabled = false;
-			this.elem.tfRunMethod.disabled = false;
+			this.cbKeep.setEnabled(true);
+			this.tfRunMethod.setEnabled(true);
 		}
 	}
 
 	/**
 	 */
 	hasSnippetMode() {
-		return this.elem.rbSnippetMode.checked;
+		return this.rbSnippetMode.isChecked();
 	}
 
 	/**
@@ -546,7 +425,7 @@ class PlaygroundView extends WorkView {
 	/**
 	 */
 	getCurrentArgs() {
-		return this.elem.taArgs.value.trim();
+		return this.taArgs.getValue().trim();
 	}
 
 	/**
@@ -585,10 +464,10 @@ class PlaygroundView extends WorkView {
 	 */
 	executeModuleMode() {
 		let request = null;
-		const runMethod = this.elem.tfRunMethod.value.trim();
+		const runMethod = this.tfRunMethod.getValue().trim();
 		const scriptSource = this.getCurrentCode();
 
-		if (this.elem.cbKeep.checked && this.lastRequest) {
+		if (this.cbKeep.isChecked() && this.lastRequest) {
 			request = this.lastRequest;
 		} else {
 			request = new PlaygroundRequest(this.refId, newSimpleId());
@@ -617,13 +496,13 @@ class PlaygroundView extends WorkView {
 	 */
 	saveOutput() {
 		const fileName = "output_" + (this.scriptDataFile ? this.scriptDataFile.name : "playground") + ".txt";
-		this.saveToFile(fileName, this.elem.taOutput.value.trim());
+		this.saveToFile(fileName, this.taOutput.getValue().trim());
 	}
 
 	/**
 	 */
 	copyOutputToClipboard() {
-		this.copyToClipboard(this.elem.taOutput.value.trim());
+		this.copyToClipboard(this.taOutput.getValue().trim());
 	}
 
 	/**
@@ -660,20 +539,20 @@ class PlaygroundView extends WorkView {
 			CodeEditor.instance?.setValue(this.getText("newSnippet"));
 		} else {
 			CodeEditor.instance?.setValue(this.getText("newModule"));
-			this.elem.tfRunMethod.value = "main";
+			this.tfRunMethod.setValue("main");
 		}
 	}
 
 	/**
 	 */
 	outputScrollTop() {
-		this.elem.taOutput.scrollTop = this.elem.taOutput.scrollHeight;
+		this.taOutput.ctrl.scrollTop = this.taOutput.ctrl.scrollHeight;
 	}
 
 	/**
 	 */
 	addOutputLine(line: string) {
-		this.elem.taOutput.value += NL + line;
+		this.taOutput.setValue(this.taOutput.getValue() + NL + line);
 		this.outputScrollTop();
 	}
 
@@ -681,8 +560,8 @@ class PlaygroundView extends WorkView {
 	 */
 	clearOutput() {
 		if (!this.state.isRunning) {
-			const lastValue = this.elem.taOutput.value;
-			this.elem.taOutput.value = "";
+			const lastValue = this.taOutput.getValue();
+			this.taOutput.setValue("");
 			return lastValue;
 		}
 		return "";
@@ -709,7 +588,7 @@ class PlaygroundRequest {
 	clientId: string;
 	contentId: string;
 	keep = false;
-	content: JSObject = {};
+	content: Record<string, string> = {};
 
 	constructor(clientId: string, contentId: string) {
 		this.clientId = clientId;
@@ -745,12 +624,9 @@ export function echo(obj: unknown, json = false) {
 	}
 };
 
-export let previewComp: UIComp | null = null; // NOSONAR
-
 //execution context for plain js snippets
 const PlainJSContext = {
 	refId: "",
-	previewComp: null as UIComp | null,
 	echo: echo
 };
 
@@ -770,36 +646,19 @@ class PreviewDialog extends ViewDialog {
 		this.createDefaultContentContainer();
 
 		this.setTitle("UI Preview");
-		this.closeIcon.attrib({ title: "Hide Preview" });
-		this.content.style({ "background": "var(--workarea-bg)" });
-		this.iconbar
-			.style({ display: "" })
-			.addActionIcon({ varid: "clearIcon", iconName: Icons.trash(), title: "Clear Preview" }, (icon: UIComp) => {
-				icon.class(["dlg-header-action-icon"]);
-				onClicked(icon, () => {
-					this.createPreviewComp();
-				});
-			})
+		this.closeIcon.title = "Hide Preview";
+
+		dolem(this.content).style({ "background": "var(--workarea-bg)" });
+
+		dolem(this.iconbar).style({ display: "" })
+			.add("a-icon", (icon) => {
+				icon.class("dlg-header-action-icon").attrib({ iconname: Icons.trash(), title: "Clear Preview" });
+			});
 
 		this.initDragging();
 		this.initResizing();
 
-		this.createPreviewComp();
-
 		this.isInitialized = true;
-	}
-
-	createPreviewComp() {
-		const builder = new UIBuilder();
-
-		if (previewComp && this.viewArea.domElem.contains(previewComp.domElem)) {
-			previewComp.domElem.remove();
-		}
-
-		previewComp = builder.newUIComp("blankComp").class([]).style({}).attrib({ name: "PreviewPanel" });
-		PlainJSContext.previewComp = previewComp;
-
-		this.viewArea.domElem.append(previewComp.domElem);
 	}
 
 }

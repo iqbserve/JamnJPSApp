@@ -1,9 +1,8 @@
 /* Authored by iqbserve.de */
 
 import { Logger } from 'core/logging.mjs';
-import { LazyFunction, checkUrlAvailable, BackendServerUrl, setDisplay, setVisibility, decodeRequestParameter } from 'core/tools.mjs';
+import { LazyFunction, checkUrlAvailable, BackendServerUrl, decodeRequestParameter } from 'core/tools.mjs';
 import { SplitBarHandler } from 'core/view-classes.mjs';
-import { UIBuilder, DefaultCompProps, onClicked } from 'core/uibuilder.mjs';
 import { WorkbenchViewManager } from 'core/view-manager.mjs';
 import { WebSocketConnection, type WsoMessageListener } from 'core/websocket.mjs';
 import { WsoCommonMessage } from 'app/core/data-classes.mjs';
@@ -15,10 +14,11 @@ import * as WbAppConfigCustomizer from 'config/wbapp-config-customizer.mjs';
 import * as Webapi from 'app/core/webapi.mjs';
 import * as Icons from 'core/icons.mjs';
 import { registerUIWebComponents, WbTitlebar, WbStatusline, WbSidebar } from 'app/core/uicomponents.mjs';
+import { onClicked, setVisibility, setDisplay } from 'core/uitools.mjs';
 import { addFeature, callFeature, initExtensionFeatures } from 'app/wb-features.mjs';
 
 /* Types */
-import type { JSObject, JSClass, PropertiesObject, ESModule, UserProfile, DialogMessage } from 'types/commons';
+import type { JSClass, SimpleProperties, ESModule, UserProfile, DialogMessage, ExtendedProperties } from 'types/commons';
 import type { KeycloakIFace } from 'types/keycloak-provider';
 
 registerUIWebComponents();
@@ -29,7 +29,7 @@ registerUIWebComponents();
  */
 
 let appConfig: WbAppConfig;
-let systemInfo: PropertiesObject = {};
+let systemInfo: SimpleProperties = {};
 
 let rootElement: HTMLElement | null;
 
@@ -162,7 +162,7 @@ function initApplicationFeatures() {
 /**
  */
 function initAuthentication(appStartCb: (authenticated: boolean) => void) {
-	authProvider = new AuthenticationProvider(WbProperties.get("authenticationConfig"));
+	authProvider = new AuthenticationProvider(WbProperties.getAuthenticationConfig());
 	WorkbenchInterface.subscribeForNotification((msg: Notification) => {
 		if (msg.type === "authentication") {
 			applyLoginState();
@@ -170,7 +170,7 @@ function initAuthentication(appStartCb: (authenticated: boolean) => void) {
 	});
 
 	if (WbProperties.isWebAuthenticationEnabled()) {
-		import(authProvider.config.module)
+		import(authProvider.getConfig().module as string)
 			.then((module) => {
 				authProvider.setupProviderModule(module);
 				authProvider.connect(appStartCb);
@@ -266,17 +266,14 @@ function initWebSocket() {
  */
 function createUI() {
 
-	const wbDefaults = new DefaultCompProps();
-	wbDefaults.get("actionIcon").clazzes = ["wkv-action-icon"];
-
 	titlebar = (document.getElementById("app-titlebar") as WbTitlebar)
-		.build(new UIBuilder().setDefaultCompProps(wbDefaults))
 		.setStepViewsUpAction(() => { viewManager.stepViewsUp(); }, "Backward step through views")
 		.setStepViewsDownAction(() => { viewManager.stepViewsDown(); }, "Forward step through views");
 
 	statusline = (document.getElementById("app-statusline") as WbStatusline)
-		.build(new UIBuilder().setDefaultCompProps(wbDefaults))
-		.setScmUrl(systemInfo.url);
+		.scmLink((link) => {
+			link.setAttribute("href", systemInfo.url);
+		});
 
 	createSidebar();
 	createIntroBox();
@@ -294,7 +291,7 @@ function createSidebar() {
 		.setItemAction((featureName) => {
 			callFeature(featureName, viewManager);
 		})
-		.build(new UIBuilder().setDefaultCompProps(new DefaultCompProps()));
+		.build();
 
 	new SplitBarHandler(document.getElementById("app-sidebar-splitter") as HTMLElement)
 		.setCompBefore(sidebar)
@@ -358,10 +355,14 @@ class AuthenticationProvider {
 	isAuthenticated: boolean = false;
 	timerId: number | null = null;
 
-	config: JSObject;
+	#config: ExtendedProperties;
 
-	constructor(config: JSObject = {}) {
-		this.config = { ...{ notifyingEnabled: true }, ...config };
+	constructor(config: ExtendedProperties = {}) {
+		this.#config = { ...{ notifyingEnabled: true }, ...config };
+	}
+
+	getConfig() {
+		return this.#config;
 	}
 
 	setupProviderModule(module: ESModule) {
@@ -369,11 +370,11 @@ class AuthenticationProvider {
 	}
 
 	setNotifyingEnabled(flag: boolean) {
-		this.config.notifyingEnabled = flag;
+		this.#config.notifyingEnabled = flag;
 	}
 
 	notify() {
-		if (this.config.notifyingEnabled) {
+		if (this.#config.notifyingEnabled) {
 			const msg = new Notification("authentication", { authenticated: this.isAuthenticated });
 			WorkbenchInterface.publish(msg);
 		}
@@ -381,21 +382,21 @@ class AuthenticationProvider {
 
 	connect(cb: (authenticated: boolean) => void) {
 		if (this.instance == null) {
-			checkUrlAvailable(this.config.serverUrl, (available) => {
+			checkUrlAvailable(this.#config.serverUrl as string, (available) => {
 				if (available) {
 					const provider = this.module.default as JSClass;
 					this.instance = new provider({
-						url: this.config.serverUrl,
-						realm: this.config.realm,
-						clientId: this.config.clientId
+						url: this.#config.serverUrl,
+						realm: this.#config.realm,
+						clientId: this.#config.clientId
 					}) as KeycloakIFace;
 
 					this.instance.init({
-						onLoad: this.config.onLoad,
-						checkLoginIframe: this.config.checkLoginIframe
+						onLoad: this.#config.onLoad,
+						checkLoginIframe: this.#config.checkLoginIframe
 					}).then((authenticated) => {
 						this.isAuthenticated = authenticated;
-						if (this.config.tokenRefreshInterval) {
+						if (this.#config.tokenRefreshInterval) {
 							this.createTokenRefreshTimer();
 						}
 						Logger.info(`AuthenticationProvider connected [${this.timerId}]`);
@@ -403,7 +404,7 @@ class AuthenticationProvider {
 					});
 				} else {
 					this.isAuthenticated = false;
-					Logger.warn(`Authentication Server NOT available [${this.config.serverUrl}]`);
+					Logger.warn(`Authentication Server NOT available [${this.#config.serverUrl}]`);
 					cb(false);
 				}
 			});
@@ -411,7 +412,7 @@ class AuthenticationProvider {
 	}
 
 	createTokenRefreshTimer() {
-		if (this.config.tokenRefreshInterval) {
+		if (this.#config.tokenRefreshInterval) {
 			this.timerId = setInterval(() => {
 				if (this.isLoggedIn()) {
 					try {
@@ -421,7 +422,7 @@ class AuthenticationProvider {
 						this.deleteTokenRefreshTimer();
 					}
 				}
-			}, this.config.tokenRefreshInterval);
+			}, this.#config.tokenRefreshInterval as number);
 		}
 	}
 

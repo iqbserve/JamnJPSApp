@@ -125,31 +125,6 @@ export function styleFloat(elem: Element, prop: string): number {
 
 /**
  */
-export function findChildOf(root: Element, childId: string): Element | null {
-	const selector = `#${CSS.escape(childId)}`;
-	return root.querySelector(selector);
-}
-
-/**
- */
-export function setVisibility(elem: HTMLElement, flag: boolean): HTMLElement {
-	elem.style["visibility"] = flag ? "visible" : "hidden";
-	return elem;
-}
-
-/**
- */
-export function setDisplay(elem: HTMLElement, flag: boolean | string): HTMLElement {
-	if (typeof flag == "boolean") {
-		elem.style["display"] = flag ? "block" : "none";
-	} else if (typeof flag == "string") {
-		elem.style["display"] = flag;
-	}
-	return elem;
-}
-
-/**
- */
 export function newSimpleId(prfx = ""): string {
 	return prfx + Math.random().toString(16).slice(2);
 }

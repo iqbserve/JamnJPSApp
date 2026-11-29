@@ -1,15 +1,15 @@
 /* Authored by iqbserve.de */
 
-/**
- * JS object.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type JSObject = Record<string, any>;
 
 /**
  * JS flat object with string values.
  */
-export type PropertiesObject = Record<string, string>;
+export type SimpleProperties = Record<string, string>;
+
+/**
+ * proof of concep
+ */
+export type ExtendedProperties = Record<string, string | number | boolean>;
 
 /**
  * Config object.
@@ -45,6 +45,13 @@ export interface DynamicFunction {
 }
 
 /**
+ */
+export interface ValueComp {
+    getValue(): string;
+    setValue(val: string): void;
+}
+
+/**
  * Extender functions expect a callback receiving the object to extend.
  */
 export type ExtenderFunction<T> = (obj: T) => void;
@@ -77,3 +84,10 @@ export type ExtensionSBarItemDef = {
     item: string;
     feature?: string;
 };
+
+/**
+ * Table cell element with custom value property for row/column identification.
+ */
+export interface TableCellElement extends HTMLTableCellElement {
+    value?: string;
+}

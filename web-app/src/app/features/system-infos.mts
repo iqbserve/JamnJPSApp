@@ -2,13 +2,13 @@
 
 import { Logger } from 'core/logging.mjs';
 import { typeUtil } from 'core/tools.mjs';
-import { WorkView, WorkViewTableHandler, TableData } from 'core/view-classes.mjs';
-import { UIBuilder, onClicked, onKeyup, KEY, UIComp } from 'core/uibuilder.mjs';
-import { WorkViewHtml } from 'core/view-templates.mjs';
+import { WorkView, SimpleTableHandler, TableData, TableCellInputComp } from 'core/view-classes.mjs';
 import * as Icons from 'core/icons.mjs';
 import * as Webapi from 'app/core/webapi.mjs';
-
 import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
+
+import { TextareaComp, TextfieldComp, IconbarComp } from 'app/core/uicomponents.mjs';
+import { dolem, UIDefaults, querySelect, onClicked, onKeyup, KEY, collectUIElementsFrom } from 'core/uitools.mjs';
 
 /**
  * A Sample Info/Config view
@@ -16,48 +16,25 @@ import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
  */
 class SystemInfoView extends WorkView {
 
-	leftContainer!: HTMLElement;
-	appBoxElem: {
-		tfName: HTMLInputElement | null,
-		tfVersion: HTMLInputElement | null,
-		tfDescription: HTMLInputElement | null,
-		lnkReadMore: HTMLLinkElement | null,
-	} = {
-		tfName: null,
-		tfVersion: null,
-		tfDescription: null,
-		lnkReadMore: null,
-	};
+	tfName!: TextfieldComp;
+	tfVersion!: TextfieldComp;
+	tfDescription!: TextareaComp;
+	lnkReadMore!: HTMLLinkElement;
+	configIconBar!: IconbarComp;
 
-	configBoxElem: {
-		icoSave: HTMLElement | null,
-		icoRedo: HTMLElement | null,
-	} = {
-		icoSave: null,
-		icoRedo: null,
-	};
-	configTable!: WorkViewTableHandler;
+	tableHandler!: SimpleTableHandler;
 
 	needsViewDataRefresh = true;
-	boxWidth = "720px";
 
-	constructor(id: string) {
-		super(id, null);
-		this.viewSource.setHtml(WorkViewHtml());
+	constructor(viewId: string) {
+		super(viewId);
 	}
 
 	initialize() {
 		super.initialize();
 		this.setTitle("System Infos");
 
-		const builder = new UIBuilder()
-			.setCompPropDefaults((props) => {
-				props.get("label").styleProps = { "min-width": "80px", "text-align": "right" };
-			});
-
-		this.initWorkarea(builder);
-		this.initAppBox(builder);
-		this.initConfigBox(builder);
+		this.createUI();
 
 		this.isInitialized = true;
 	}
@@ -71,110 +48,93 @@ class SystemInfoView extends WorkView {
 		});
 	}
 
-	/**
-	 */
-	initWorkarea(builder: UIBuilder) {
+	/** START UI *****************************************************************/
+	createUI() {
 
-		builder.setElementCollection(this);
-		builder.newUICompFor(this.viewWorkarea)
-			.style({ "display": "flex", "flex-direction": "row" })
-			.addColContainer({ varid: "leftContainer" })
-			.addColContainer({ varid: "rightContainer" }, (comp) => {
-				comp.style({ width: "100%", "justify-content": "center", "align-items": "center", "margin-left": "40px", "margin-right": "20px" })
-					.add("img", (image) => {
-						image.attrib({ src: "assets/intro.png", alt: "App Info", title: "Jamn Workbench" })
-							.style({ width: "350px", border: "1px solid var(--border-gray)" });
-					});
-			});
-	}
+		const workarea = this.viewWorkarea;
+		const cls = UIDefaults.classes;
 
-	/**
-	 */
-	initAppBox(builder: UIBuilder) {
+		dolem(workarea).style({ "flex-direction": "row" }).addHtml(`
+            <span class="${cls.wkv_colcomp()}">
+				<fieldset data-elem="appBox" class="${cls.wkv_compset(cls.wkv_compset_border())}" style="row-gap: 10px;">
+                	<legend>Application</legend>
+					<textfield-comp data-elem="tfName" readonly="true">
+    					<label>Name:</label> 
+						<input style="font-size: 18px; color: var(--isa-title-grayblue);" />
+					</textfield-comp>
+                	<textfield-comp data-elem="tfVersion" readonly="true">
+						<label>Version:</label>
+					</textfield-comp>
 
-		let compSet!: HTMLElement;
-		builder.setElementCollection(this.appBoxElem);
+                	<textarea-comp data-elem="tfDescription" readonly="true" rows="3" style="align-items: baseline;">
+						<label>Description:</label> 
+						<textarea style="text-align: justify;" style="align-items: baseline;"></textarea>
+					</textarea-comp>
+					<span style="display: flex; justify-content: flex-end;">
+						<a data-elem="lnkReadMore" class="${cls.wkv_link_ctrl()}" title="Jamn Personal Server - All-In-One MicroService App" target="GitHub_Repos" href="https://github.com/iqbserve/JamnJPSApp" style="text-align: right;">Read more on GitHub ... </a>
+					</span>
+            	</fieldset>
 
-		builder.newUICompFor(this.leftContainer)
-			.addFieldset({ title: "Application" }, (fieldset) => {
-				fieldset.style({ width: this.boxWidth });
-				compSet = fieldset.getDomElem();
-			});
+				<fieldset class="${cls.wkv_compset(cls.wkv_compset_border())}" style="padding-top: 10px;">
+                	<legend>Configuration</legend>
+					<iconbar-comp data-elem="configIconBar" style="gap: 20px;justify-content: flex-end; margin-bottom: 10px;">
+						<a-icon iconname="${Icons.redo()}" title="Redo"></a-icon>
+						<a-icon iconname="${Icons.save()}" title="Save"></a-icon>
+					</iconbar-comp>
 
-		builder.newUIComp()
-			.addLabelTextField({ text: "Name:" }, { varid: "tfName", readOnly: true }, (label, textField) => {
-				textField.style({ "font-size": "18px", color: "var(--isa-title-grayblue)" });
-			})
-			.appendTo(compSet);
+					${this.reworkHtml(tableHtml)}
+				</fieldset>
+			</span>
 
-		builder.newUIComp()
-			.addLabelTextField({ text: "Version:" }, { varid: "tfVersion", readOnly: true })
-			.appendTo(compSet);
+            <span class="${cls.wkv_colcomp()}" style="width: 100%; justify-content: center; align-items: center; margin-left: 40px; margin-right: 20px;">
+				<img src="assets/intro.png" alt="App Info" title="Jamn Workbench" style="width: 350px; border: 1px solid var(--border-gray);">
+			</span>
 
-		builder.newUIComp()
-			.style({ "align-items": "baseline", "padding-right": "5px", "margin-top": "20px" })
-			.addLabelTextArea({ text: "Description:", name: "lbDescr" }, { varid: "tfDescription", rows: 3, readOnly: true })
-			.appendTo(compSet);
+			<style>
+				@scope(#${this.getViewId()} fieldset[data-elem=appBox]) {
+					label {
+						min-width: 80px;
+						text-align: right;
+					}
+				}
+			</style>
 
-		builder.newUIComp()
-			.style({ "flex-direction": "row-reverse" })
-			.addLink({ varid: "lnkReadMore", text: "Read more on GitHub ... " }, (link) => {
-				link.style({ "text-align": "right" })
-					.attrib({ title: "Jamn Personal Server - All-In-One MicroService App", target: "GitHub_Repos" })
-			})
-			.appendTo(compSet);
-	}
+        `);
 
-	/**
-	 */
-	initConfigBox(builder: UIBuilder) {
-
-		let fieldset!: UIComp;
-		builder.setElementCollection(this.configBoxElem);
-
-		builder.newUICompFor(this.leftContainer)
-			.addFieldset({ title: "Configuration" }, (comp) => {
-				comp.style({ "padding-top": "10px", width: this.boxWidth });
-				fieldset = comp;
-			});
-
-		fieldset.addRowContainer((comp) => {
-			comp.style({ "flex-direction": "row-reverse", "margin-bottom": "10px", "gap": "15px" })
-				.addActionIcon({ varid: "icoSave", iconName: Icons.save(), title: "Save current changes" }, (saveIcon) => {
-					onClicked(saveIcon, () => {
-						updateInfos(getUpdateRequest(), (response: { status: string }) => {
-							if (response?.status === "ok") {
-								clearConfigChanges()
-								Logger.info("App-Info update done");
-							}
-						});
-					});
-				})
-				.addActionIcon({ varid: "icoRedo", iconName: Icons.redo(), title: "Undo changes" }, (redoIcon) => {
-					onClicked(redoIcon, () => {
-						//open confirmation dialog
-						WbApp.confirm({
-							message: "<b>Undo all changes</b><br>Do you want to discard all changes?"
-						}, (value) => value ? clearConfigChanges(true) : null);
-					});
-				});
+		collectUIElementsFrom(workarea, (key, elem) => {
+			if (this.hasOwnProperty(key)) {
+				this[key] = elem;
+			}
 		});
 
-		fieldset.addFromHtml(this.reworkHtml(tableHtml), (elems: Element[]) => {
-			const tableElem = elems[0].firstElementChild as HTMLTableElement;
-			this.configTable = new WorkViewTableHandler(tableElem);
+		onClicked(this.configIconBar.getIcon(Icons.save()), () => {
+			updateInfos(getUpdateRequest(), (response: { status: string }) => {
+				if (response?.status === "ok") {
+					clearConfigChanges()
+					Logger.info("App-Info update done");
+				}
+			});
 		});
 
-		this.setActionsEnabled(false);
+		onClicked(this.configIconBar.getIcon(Icons.redo()), () => {
+			//open confirmation dialog
+			WbApp.confirm({
+				message: "<b>Undo all changes</b><br>Do you want to discard all changes?"
+			}, (value) => value ? clearConfigChanges(true) : null);
+		});
+
+		this.tableHandler = new SimpleTableHandler(querySelect(workarea, "[data-elem=configTable]") as HTMLTableElement);
 	}
+	/** END UI *****************************************************************/
 
 	/**
 	 */
 	setActionsEnabled(flag: boolean) {
-		const ctrls = [this.configBoxElem.icoSave, this.configBoxElem.icoRedo];
 		const styleProps = flag ? { "pointer-events": "all", color: "" } : { "pointer-events": "none", color: "var(--border-gray)" };
 
-		ctrls.forEach((ctrl) => { if (ctrl) { UIBuilder.setStyleOf(ctrl, styleProps); } });
+		for (const icon in this.configIconBar.getIcons()) {
+			dolem(this.configIconBar.getIcons()[icon]).style(styleProps);
+		}
 	}
 
 	/**
@@ -186,10 +146,10 @@ class SystemInfoView extends WorkView {
 			const sysProps = data.sysProps;
 			const buildProps = data.buildProps;
 
-			if (this.appBoxElem.tfName) { this.appBoxElem.tfName.value = buildProps["appname"]; }
-			if (this.appBoxElem.tfVersion) { this.appBoxElem.tfVersion.value = `${buildProps["version"]} - Build [${buildProps["build.date"]} UTC]`; }
-			if (this.appBoxElem.tfDescription) { this.appBoxElem.tfDescription.value = buildProps["description"]; }
-			if (this.appBoxElem.lnkReadMore) { this.appBoxElem.lnkReadMore.href = buildProps["readme.url"]; }
+			this.tfName.setValue(buildProps["appname"]);
+			this.tfVersion.setValue(`${buildProps["version"]} - Build [${buildProps["build.date"]} UTC]`);
+			this.tfDescription.setValue(buildProps["description"]);
+			this.lnkReadMore.setAttribute("href", buildProps["readme.url"]);
 
 			//create+build a table data object
 			const tableData = new TableData();
@@ -221,13 +181,17 @@ class SystemInfoView extends WorkView {
 					const orgCellValue = cellElem.innerHTML;
 					cellElem.innerHTML = '';
 
-					const inputFieldProps = { booleanValue: typeUtil.booleanFromString(orgCellValue) };
-					const cellInput = this.configTable.newCellInputField(inputFieldProps) as HTMLInputElement & { comp: HTMLElement };
+					const cellInputComp = new TableCellInputComp()
+						.setClass("wkv-tblcell-edit-tf")
+						.setBooleanValue(typeUtil.booleanFromString(orgCellValue));
+
+					const { input: cellInput, datalist: cellDatalist } = this.tableHandler.newCellInputField(cellInputComp);
 					cellInput.value = orgCellValue;
 
 					cellInput.onblur = () => {
 						let newValue = cellInput.value;
-						cellInput.comp.remove();
+						cellInput.remove();
+						if (cellDatalist) { cellDatalist.remove(); }
 						if (typeUtil.isBooleanString(newValue) && !typeUtil.isBooleanString(orgCellValue)) {
 							newValue = orgCellValue;
 						}
@@ -245,21 +209,22 @@ class SystemInfoView extends WorkView {
 						}
 					};
 
-					cellElem.appendChild(cellInput.comp);
+					cellElem.appendChild(cellInput);
+					if (cellDatalist) { cellElem.appendChild(cellDatalist); }
 					cellInput.focus();
 				}
 			};
 
-			this.configTable.setData(tableData);
-			this.configTable.sortByColumn(0);
+			this.tableHandler.setData(tableData);
+			this.tableHandler.sortByColumn(0);
 
-			onClicked(this.configTable.getHeader(0).getElementsByTagName("a-icon")[0], () => {
-				this.configTable.sortByColumn(0);
-				this.configTable.toggleColSort();
+			onClicked(this.tableHandler.getHeader(0).getElementsByTagName("a-icon")[0], () => {
+				this.tableHandler.sortByColumn(0);
+				this.tableHandler.toggleColSort();
 			});
 
-			onKeyup(this.configTable.getHeader(0).getElementsByTagName("input")[0], (evt) => {
-				this.configTable.filterRows(0, (evt.target as HTMLInputElement).value);
+			onKeyup(this.tableHandler.getHeader(0).getElementsByTagName("input")[0], (evt) => {
+				this.tableHandler.filterRows(0, (evt.target as HTMLInputElement).value);
 			});
 			this.needsViewDataRefresh = false;
 		}
@@ -344,7 +309,7 @@ function getUpdateRequest() {
 
 const tableHtml = `
 <div class="wkv-fix-tblhead-container">
-	<table class="wkv" style="table-layout:fixed;">
+	<table data-elem="configTable" class="wkv" style="table-layout:fixed;">
 		<thead>
 			<tr>
 				<th class="wkv" style="width: 250px;">

@@ -1,6 +1,6 @@
 /* Authored by iqbserve.de */
 
-import type { JSObject, PropertiesObject } from "types/commons";
+import type { ExtendedProperties, SimpleProperties } from "types/commons";
 
 /* Types */
 export type SBarItemDef = { text: string, feature: string };
@@ -12,11 +12,11 @@ type workpanelItem = { text: string, icon: string, feature: string };
  */
 export class WbAppConfig {
 
-    #properties: JSObject = {};
-    #systemInfo: PropertiesObject = {};
+    #properties: ExtendedProperties = {};
+    #systemInfo: SimpleProperties = {};
     #topicList: SBarTopicDef[] = [];
     #workpanelItems: workpanelItem[] = [];
-    #topicIcons: PropertiesObject = {};
+    #topicIcons: SimpleProperties = {};
 
     constructor(json: string) {
         const config = JSON.parse(json);

@@ -5,7 +5,7 @@ import { WsoCommonMessage } from 'core/data-classes.mjs';
 import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
 
 /* Types */
-import type { PropertiesObject } from 'types/commons';
+import type { SimpleProperties } from 'types/commons';
 
 export type WsoMessageListener = (wsoMsg: WsoCommonMessage) => void;
 
@@ -17,11 +17,11 @@ export type WsoMessageListener = (wsoMsg: WsoCommonMessage) => void;
  */
 export class WebSocketConnection {
 
-    #props: PropertiesObject;
+    #props: SimpleProperties;
     #socket: WebSocket | null = null;
     #listener: { [key: string]: WsoMessageListener[] };
 
-    constructor(props: PropertiesObject) {
+    constructor(props: SimpleProperties) {
         this.#props = props;
         this.#listener = { "any": [] };
     }

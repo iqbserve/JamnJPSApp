@@ -3,6 +3,12 @@
 **/node_modules
 **/assets/js
 **/dist
+**/out
+**/target
 **/.vscode
 **/.sonarlint
 **/package-lock.json
+
+# TypeScript
+tsconfig.tsbuildinfo
+*.tsbuildinfo
