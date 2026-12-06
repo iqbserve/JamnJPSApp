@@ -7,14 +7,14 @@ import { WorkbenchViewManager } from 'core/view-manager.mjs';
 import { WebSocketConnection, type WsoMessageListener } from 'core/websocket.mjs';
 import { WsoCommonMessage } from 'app/core/data-classes.mjs';
 import { NotificationHandler, Notification, type NotificationListener } from 'core/notification.mjs';
-import { WbProperties } from 'config/wbapp-properties.mjs';
+import { WbProperties, Links } from 'config/wbapp-properties.mjs';
 import { WbAppConfig } from 'config/wbapp-config.mjs';
 import * as WbAppConfigCustomizer from 'config/wbapp-config-customizer.mjs';
 
 import * as Webapi from 'app/core/webapi.mjs';
 import * as Icons from 'core/icons.mjs';
 import { registerUIWebComponents, WbTitlebar, WbStatusline, WbSidebar } from 'app/core/uicomponents.mjs';
-import { onClicked, setVisibility, setDisplay } from 'core/uitools.mjs';
+import { onClicked, setVisibility, setDisplay, dolem } from 'core/uitools.mjs';
 import { addFeature, callFeature, initExtensionFeatures } from 'app/wb-features.mjs';
 
 /* Types */
@@ -207,6 +207,10 @@ function initAndApplyConfig(configJson: string, authenticated = false) {
 		WbProperties.applyGroup("systemInfo", appConfig.getSystemInfo());
 		systemInfo = appConfig.getSystemInfo();
 	}
+
+	Links.projectRepo.href = systemInfo["project.url"];
+	Links.projectReadmeLink.href = systemInfo["project.readme.url"];
+
 }
 
 /**
@@ -269,11 +273,12 @@ function createUI() {
 	titlebar = (document.getElementById("app-titlebar") as WbTitlebar)
 		.setStepViewsUpAction(() => { viewManager.stepViewsUp(); }, "Backward step through views")
 		.setStepViewsDownAction(() => { viewManager.stepViewsDown(); }, "Forward step through views");
+	dolem(titlebar.logoLink).attrib({...Links.homePage});
+	dolem(titlebar.logoImg).attrib({"src": "assets/workbench-logo.png"});
 
-	statusline = (document.getElementById("app-statusline") as WbStatusline)
-		.scmLink((link) => {
-			link.setAttribute("href", systemInfo.url);
-		});
+	statusline = (document.getElementById("app-statusline") as WbStatusline);
+	dolem(statusline.imprintLink).attrib({...Links.imprint});
+	dolem(statusline.projectLink).attrib({...Links.projectRepo});
 
 	createSidebar();
 	createIntroBox();
@@ -329,12 +334,14 @@ function createIntroBox() {
 			<span style="font-size: 18px;">
 				<p>an example of using a pure Java-SE Microservice<br>together with plain Html5 and JavaScript<br></p>
 				<p style="margin-bottom: 5px;">to build easily extendable 
-					<a class="${Icons.github("class")}" style="color: var(--isa-title-blue);" title="Jamn All-In-One MicroService"
-					target="GitHub_Repos" href="${systemInfo["readme.url"]}"><span style="margin-left: 5px;">All-in-One</span></a>
+					<a class="${Icons.github("class")}" style="color: var(--isa-title-blue);"
+						title="Jamn All-In-One MicroService" target="${Links.projectReadmeLink.target}" href="${Links.projectReadmeLink.href}">
+						<span style="margin-left: 5px;">All-in-One</span>
+					</a>
 					<span>RIA/SPA Apps</span>
 				</p>
 				<a style="font-size: 10px; color: var(--isa-title-blue);" 
-			    	href="${systemInfo["author.url"]}" title="${systemInfo.author}" target="iqbserve.de">${systemInfo.author}
+			    	href="${systemInfo["author.url"]}" title="${systemInfo.author}" target="iqbhome">${systemInfo.author}
 				</a>
 			</span>
 		</span>

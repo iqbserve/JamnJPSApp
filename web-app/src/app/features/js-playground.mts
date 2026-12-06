@@ -648,7 +648,7 @@ class PreviewDialog extends ViewDialog {
 		this.setTitle("UI Preview");
 		this.closeIcon.title = "Hide Preview";
 
-		dolem(this.content).style({ "background": "var(--workarea-bg)" });
+		dolem(this.dialog()).style({ "min-width": "200px", "min-height": "100px", width: "500px", height: "350px" });
 
 		dolem(this.iconbar).style({ display: "" })
 			.add("a-icon", (icon) => {

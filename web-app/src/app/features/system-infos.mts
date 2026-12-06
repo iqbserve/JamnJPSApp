@@ -6,6 +6,7 @@ import { WorkView, SimpleTableHandler, TableData, TableCellInputComp } from 'cor
 import * as Icons from 'core/icons.mjs';
 import * as Webapi from 'app/core/webapi.mjs';
 import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
+import { LinkDef, Links } from 'config/wbapp-properties.mjs';
 
 import { TextareaComp, TextfieldComp, IconbarComp } from 'app/core/uicomponents.mjs';
 import { dolem, UIDefaults, querySelect, onClicked, onKeyup, KEY, collectUIElementsFrom } from 'core/uitools.mjs';
@@ -70,9 +71,6 @@ class SystemInfoView extends WorkView {
 						<label>Description:</label> 
 						<textarea style="text-align: justify;" style="align-items: baseline;"></textarea>
 					</textarea-comp>
-					<span style="display: flex; justify-content: flex-end;">
-						<a data-elem="lnkReadMore" class="${cls.wkv_link_ctrl()}" title="Jamn Personal Server - All-In-One MicroService App" target="GitHub_Repos" href="https://github.com/iqbserve/JamnJPSApp" style="text-align: right;">Read more on GitHub ... </a>
-					</span>
             	</fieldset>
 
 				<fieldset class="${cls.wkv_compset(cls.wkv_compset_border())}" style="padding-top: 10px;">
@@ -86,15 +84,44 @@ class SystemInfoView extends WorkView {
 				</fieldset>
 			</span>
 
-            <span class="${cls.wkv_colcomp()}" style="width: 100%; justify-content: center; align-items: center; margin-left: 40px; margin-right: 20px;">
-				<img src="assets/intro.png" alt="App Info" title="Jamn Workbench" style="width: 350px; border: 1px solid var(--border-gray);">
+            <span data-elem="imageBox" class="${cls.wkv_colcomp()}">
+				<span>
+					<img src="assets/intro.png" alt="App Info" title="Jamn Workbench">
+				</span>
+				<div data-elem="linkBox" class="${cls.wkv_colcomp()}">
+					<a data-elem="lnkReadMore" class="${cls.wkv_link_ctrl()}" title="Jamn Personal Server - All-In-One MicroService App" target="gitrepo" style="text-align: right;">More on GitHub Project Repository ...</a>
+					<label-text style="text-align: left;">See also:</label-text>
+					<a data-elem="" class="${cls.wkv_link_ctrl()}" ${Links.downloadLink.tagAttributes()} >Download a Zipfile Distribution</a>
+					<a data-elem="" class="${cls.wkv_link_ctrl()}" ${Links.artifactRepo.tagAttributes()} >Demo Artifact Repository</a>
+					<a data-elem="" class="${cls.wkv_link_ctrl()}" ${Links.homePage.tagAttributes()} >${Links.homePage.title}</a>
+				</div>
 			</span>
 
 			<style>
-				@scope(#${this.getViewId()} fieldset[data-elem=appBox]) {
-					label {
+				@scope(#${this.getViewId()} ) {
+					fieldset[data-elem=appBox] label {
 						min-width: 80px;
 						text-align: right;
+					}
+
+					span[data-elem=imageBox] {
+						border: 1px solid var(--border-gray);
+						width: 100%; 
+						justify-content: start; align-items: center; 
+						margin-left: 40px; margin-right: 20px; 
+						margin-top: 10px;
+						margin-bottom: 20px;
+					} 
+					span[data-elem=imageBox] > span > img {
+						width: 350px;
+						border-bottom: 1px solid var(--border-gray);
+					}
+
+					div[data-elem=linkBox] {
+						justify-content: center; 
+						align-items: start;
+						padding-top: 40px;
+						gap: 15px;
 					}
 				}
 			</style>
@@ -149,7 +176,8 @@ class SystemInfoView extends WorkView {
 			this.tfName.setValue(buildProps["appname"]);
 			this.tfVersion.setValue(`${buildProps["version"]} - Build [${buildProps["build.date"]} UTC]`);
 			this.tfDescription.setValue(buildProps["description"]);
-			this.lnkReadMore.setAttribute("href", buildProps["readme.url"]);
+
+			dolem(this.lnkReadMore).attrib({...Links.projectReadmeLink});
 
 			//create+build a table data object
 			const tableData = new TableData();

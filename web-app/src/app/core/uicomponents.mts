@@ -110,6 +110,8 @@ export class WbTitlebar extends HTMLElement {
     #titleText!: HTMLElement;
     #icoStepup!: HTMLElement;
     #icoStepdown!: HTMLElement;
+    logoLink!: HTMLElement;
+    logoImg!: HTMLImageElement;
 
     connectedCallback() {
 
@@ -118,9 +120,8 @@ export class WbTitlebar extends HTMLElement {
         const icoDown = Icons.caretdown();
         
         this.innerHTML = `
-            <a href="https://iqbserve.de/" target="iqbserve.de" style="min-width: fit-content;">
-                <img class="wtb-item" src="assets/workbench-logo.png"    
-                    title="IQB Services" alt="logo" style="width: 22px; height: 22px;">
+            <a style="min-width: fit-content;">
+                <img class="wtb-item" alt="logo" style="width: 22px; height: 22px;">
             </a>
             <span class="wtb-item" style="min-width: fit-content;">Jamn Workbench -</span>
             <span class="wtb-item" data-elem="titleText" style="width: 100%; user-select: text;">[ ]</span>
@@ -133,6 +134,8 @@ export class WbTitlebar extends HTMLElement {
         this.#titleText = queryName(this, "titleText");
         this.#icoStepup = querySelect(this, `a-icon[iconname='${icoUp}']`);
         this.#icoStepdown = querySelect(this, `a-icon[iconname='${icoDown}']`);
+        this.logoLink = this.firstElementChild as HTMLElement;
+        this.logoImg = this.logoLink.firstElementChild as HTMLImageElement;
     }
 
     setStepViewsDownAction(cb: () => void, title?: string) {
@@ -158,9 +161,9 @@ export class WbTitlebar extends HTMLElement {
 export class WbStatusline extends HTMLElement {
     static TagName = "wb-statusline";
 
-    #infoText!: HTMLElement;
-    #imprintLink!: HTMLElement;
-    #gitLink!: HTMLElement;
+    infoText!: HTMLElement;
+    imprintLink!: HTMLElement;
+    projectLink!: HTMLElement;
 
     connectedCallback() {
 
@@ -170,32 +173,20 @@ export class WbStatusline extends HTMLElement {
             <span class="wsl-item" style="width: 30px">Info:</span>
             <span class="wsl-item" data-elem="infoText" style="width: 100%; user-select: text"></span>
             <span class="wsl-item" style="text-align: right">
-                <a class="${cls.wkv_link_ctrl()}" title="IQBServe Impressum" data-elem="imprintLink"
-                    href="https://iqbserve.de/impressum/" target="iqb_impressum" style="text-decoration: none">Impressum</a>
+                <a class="${cls.wkv_link_ctrl()}"  data-elem="imprintLink" style="text-decoration: none">Impressum</a>
             </span>
             <span class="wsl-item" style="width: 50px; margin-right: 5px; text-align: center">
-                <a class="${Icons.github("class")}" title="Git repo" data-elem="gitLink" 
-                    href="https://github.com/iqbserve/JamnJPSApp" target="GitHub_Repos"></a>
+                <a class="${Icons.github("class")}" data-elem="projectLink"></a>
             </span>
         `;
 
-        this.#infoText = queryName(this, "infoText");
-        this.#gitLink = queryName(this, "gitLink");
-        this.#imprintLink = queryName(this, "imprintLink");
-    }
-
-    imprintLink(cb: (link: HTMLElement) => void) {
-        cb(this.#imprintLink);
-        return this;
-    }
-
-    scmLink(cb: (link: HTMLElement) => void) {
-        cb(this.#gitLink);
-        return this;
+        this.infoText = queryName(this, "infoText");
+        this.projectLink = queryName(this, "projectLink");
+        this.imprintLink = queryName(this, "imprintLink");
     }
 
     setInfoText(text: string) {
-        this.#infoText.innerHTML = text;
+        this.infoText.innerHTML = text;
     }
 }
 

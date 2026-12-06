@@ -3,7 +3,7 @@ import { Logger } from 'core/logging.mjs';
 import { WorkView, DataBinding } from 'core/view-classes.mjs';
 import * as Webapi from 'app/core/webapi.mjs';
 import * as Icons from 'core/icons.mjs';
-import { WbProperties } from 'config/wbapp-properties.mjs';
+import { Links } from 'config/wbapp-properties.mjs';
 import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
 
 import { dolem, UIDefaults, collectUIElementsFrom, onClicked } from 'core/uitools.mjs';
@@ -100,7 +100,7 @@ class DbConnectionsView extends WorkView {
             <style>
 				@scope(#${this.getViewId()} fieldset) {
 					label {
-						width: 100px;
+						width: 80px;
 					}
 				}
 			</style>
@@ -140,17 +140,20 @@ class DbConnectionsView extends WorkView {
             this.runTestDbConnection();
         });
 
-        this.bindings.push(new DataBinding(this.dbComp, "name"));
-        this.bindings.push(new DataBinding(this.tfDbUrl, "url"));
-        this.bindings.push(new DataBinding(this.tfUser, "user"));
-        this.bindings.push(new DataBinding(this.tfOwner, "owner"));
-        this.bindings.push(new DataBinding(this.tfPwd, ""));
-
+        this.bindings.push(
+            new DataBinding(this.dbComp, "name"),
+            new DataBinding(this.tfDbUrl, "url"),
+            new DataBinding(this.tfUser, "user"),
+            new DataBinding(this.tfOwner, "owner"),
+            new DataBinding(this.tfPwd, "")
+        );
     }
 
     /**
      */
     createSidePanel() {
+        const cls = UIDefaults.classes;
+
         //macro to create list items 
         const makeLI = (iconClass: string, text: string) => {
             return `<li style='margin-block-end: 5px;'><span class="${iconClass}"></span> ${text}</li>`;
@@ -169,7 +172,7 @@ class DbConnectionsView extends WorkView {
                 ${makeLI(Icons.save("class"), 'saves the current data')}
                 ${makeLI(Icons.trash("class"), 'deletes the current connection')}
             </ul >
-            <span>Java Source Code: </span><a class="wkv-link-ctrl" href="${WbProperties.get('links').DBConnectionExtension}" target="iqbserve.code">SampleExtension.java<a>
+            <span>Java Source Code: </span><a class="${cls.wkv_link_ctrl()}" ${Links.DBConnectionExtension.tagAttributes()}>SampleExtension.java<a>
 		`);
 
         this.installSidePanel(sidePanelContent).setWidth("350px");

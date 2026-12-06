@@ -8,7 +8,7 @@ import * as Icons from 'core/icons.mjs';
 import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
 
 import { dolem, setVisibility, setDisplay, createDomElementFrom, onClicked, onDblClicked, collectUIElementsFrom, newUId, querySelect, queryName, UIDefaults } from 'app/core/uitools.mjs';
-import { ActionIcon, ViewTitlebar } from 'core/uicomponents.mjs';
+import { ActionIcon, TextfieldComp, ViewTitlebar } from 'core/uicomponents.mjs';
 
 /* Types */
 import type { DialogMessage, SimpleProperties, TableCellElement, ValueComp } from 'types/commons';
@@ -29,7 +29,7 @@ export class AbstractView {
 	isInitialized = false;
 
 	constructor(viewId: string) {
-		this.#viewId = viewId ? viewId : newUId("view:");
+		this.#viewId = viewId || newUId("view:");
 		this.isInitialized = false;
 	}
 
@@ -76,15 +76,15 @@ export class AbstractView {
 
 	/**
 	 */
-	initialize() {
-		//to be overwritten - called from the view manager 
+	needsInitialization() {
+		//a basic, overwriteable initialization logic
+		return !this.isInitialized || !this.viewElement;
 	}
 
 	/**
 	 */
-	needsInitialization() {
-		//a basic, overwriteable initialization logic
-		return !this.isInitialized || !this.viewElement;
+	initialize() {
+		//to be overwritten - called from the view manager 
 	}
 
 	/**
@@ -96,10 +96,6 @@ export class AbstractView {
 
 	setVisible(flag: boolean) {
 		setVisibility(this.viewElement, flag);
-	}
-
-	setDisplay(elem: HTMLElement, flag: boolean | string) {
-		setDisplay(elem, flag);
 	}
 }
 
@@ -384,8 +380,8 @@ export class ViewMenu {
 	#menuElem: HTMLElement;
 	#toggleEvent: Event | null = null;
 
-	constructor(containerElem: HTMLElement) {
-		this.#menuElem = containerElem;
+	constructor(menuElem: HTMLElement) {
+		this.#menuElem = menuElem;
 
 		window.addEventListener("click", (evt) => {
 			this.#onAnyCloseTriggerEvent(evt)
@@ -410,22 +406,37 @@ export class ViewMenu {
 	}
 
 	#positionMenu(evt: Event) {
+		// wkv-header-menu::before left side nose not displayed by default
+		const noseStyle = false;
 		const trigger = evt.currentTarget as HTMLElement;
 		const rect = trigger.getBoundingClientRect();
-		this.#menuElem.style.top = `${window.scrollY + rect.top - 10}px`;
-		this.#menuElem.style.left = `${window.scrollX + rect.right + 10}px`;
+		if (noseStyle) {
+			this.#menuElem.style.top = `${window.scrollY + rect.top - 10}px`;
+			this.#menuElem.style.left = `${window.scrollX + rect.right + 10}px`;
+		}else{
+			this.#menuElem.style.top = `${window.scrollY + rect.top + 15}px`;
+			this.#menuElem.style.left = `${window.scrollX + rect.right - 30}px`;
+		}
+	}
+
+	#setTriggerAccent(flag:boolean) {
+		if (!this.#toggleEvent) return;
+		(this.#toggleEvent?.target as HTMLElement).style.borderColor = flag ? "var(--wkv-header-menu-trigger-accent)" : "";
 	}
 
 	toggleVisibility(evt: Event | null = null) {
 		if (this.hasItems()) {
 			this.#toggleEvent = evt;
 			if (evt) { this.#positionMenu(evt); }
-			setDisplay(this.#menuElem, this.#menuElem.style.display === "none");
+			const flag = this.#menuElem.style.display === "none";
+			setDisplay(this.#menuElem, flag);
+			this.#setTriggerAccent(flag);
 		}
 	}
 
 	close() {
 		setDisplay(this.#menuElem, false);
+		this.#setTriggerAccent(false);
 	}
 
 	hasItems() {
@@ -546,18 +557,18 @@ export class ViewDialog extends AbstractView {
 		const template = `
 			<div data-elem="content" class="view-dialog-cartridge">
 				<div class="view-dialog-head-area">
-					<div data-elem="header" class="view-dialog-header standard-dialog-header">
-						<span data-elem="logoIcon" class="dlg-header-item dlg-logo-icon"></span>
-						<span data-elem="title" class="dlg-header-item dlg-title std-dlg-title"></span>
-						<span data-elem="iconbar" class="wkv-rowcomp dlg-header-item dlg-header-iconbar" style="display: none;"></span>
+					<div data-elem="header" class="view-dialog-header">
+						<span data-elem="logoIcon" class="dlg-logo-icon"></span>
+						<span data-elem="title" class="dlg-title"></span>
+						<span data-elem="iconbar" class="wkv-rowcomp dlg-header-iconbar" style="display: none;"></span>
 						<a-icon data-elem="closeIcon" title="Close" iconname=${Icons.close()} class="dlg-header-action-icon dlg-close-icon"></a-icon>
 					</div>
-					<div data-elem="progressBar" class="vdlg-header-progressbar">
+					<div data-elem="progressBar" class="view-dialog-progressbar">
 						<div class="header-progress-value"></div>
 					</div>
 				</div>
 				<div data-elem="viewArea" class="view-dialog-content-area"></div>
-				<div data-elem="commandArea"></div>
+				<div data-elem="commandArea" class="view-dialog-command-area"></div>
 				<div data-elem="resizeThumb" class="view-dialog-resize-thumb"></div>
 				<div data-elem="disableOverlay" class="view-dialog-disable-overlay"></div>
 			</div>
@@ -634,7 +645,7 @@ export class ViewDialog extends AbstractView {
 	}
 
 	setDisabled(flag: boolean, cursor: string | null = null) {
-		this.setDisplay(this.disableOverlay, flag);
+		setDisplay(this.disableOverlay, flag);
 		if (cursor) { this.disableOverlay.style.cursor = cursor; }
 	}
 
@@ -705,7 +716,7 @@ export class ViewDialog extends AbstractView {
  */
 export class StandardDialog extends ViewDialog {
 
-	inputField!: HTMLInputElement;
+	inputField!: TextfieldComp;
 
 	pbOk!: HTMLButtonElement;
 	pbCancel!: HTMLButtonElement;
@@ -720,12 +731,10 @@ export class StandardDialog extends ViewDialog {
 		this.createDialogElement();
 		this.createDefaultContentContainer();
 
-		this.dialog().classList.add("standard-dialog");
-		this.header.classList.add("standard-dialog-header");
-		this.title.classList.add("std-dlg-title");
-		this.viewArea.classList.add("standard-dialog-content-area");
+		this.dialog().classList.add("std-dialog");
+		this.viewArea.classList.add("std-dlg-content-area");
 
-		dolem(this.commandArea).class("standard-dialog-command-area")
+		dolem(this.commandArea)
 			.add("button", (btn) => {
 				this.pbOk = btn.class("std-dlg-button").html("Ok").elem as HTMLButtonElement;
 			})
@@ -741,7 +750,7 @@ export class StandardDialog extends ViewDialog {
 	#setupStandardActions<T>(cb: (value: T | null) => void, isInput = false) {
 		onClicked(this.pbOk, () => {
 			this.close();
-			cb((isInput ? this.inputField.value : true) as T);
+			cb((isInput ? this.inputField.getValue() : true) as T);
 		});
 
 		onClicked(this.pbCancel, () => {
@@ -761,6 +770,7 @@ export class StandardDialog extends ViewDialog {
 
 		this.setTitle(msg.title ? msg.title : "Confirmation required");
 		this.viewArea.innerHTML = `<p>${msg.message}</p>`;
+		this.viewArea.style.setProperty("padding-bottom", "0px");
 
 		this.openModal(null);
 	}
@@ -774,15 +784,18 @@ export class StandardDialog extends ViewDialog {
 
 		this.#setupStandardActions<string>((value) => cb(value ?? ""), true);
 		this.setTitle(msg.title ? msg.title : "Input");
-		this.viewArea.innerHTML = `<p class="std-inputdlg-text">${msg.message}</p>
-			<input type="text" id="${inputId}" class="std-dlg-textfield" value="${value}">`;
+		this.viewArea.innerHTML = `
+			<textfield-comp style="flex-direction: column; gap: 10px; align-items: start;">
+				<label>${msg.message}</label>
+				<input style="width: 100%; box-sizing: border-box;" value="${value}" />
+			</textfield-comp>
+			`;
 
-		//this.inputField = findChildOf(this.dialog(), inputId) as HTMLInputElement;
-		this.inputField = this.querySelect(`#${inputId}`) as HTMLInputElement;
+		this.inputField = this.querySelect("textfield-comp") as TextfieldComp;
 
 		this.openModal(null);
-		this.inputField.focus();
-		this.inputField.select();
+		this.inputField.ctrl.focus();
+		this.inputField.ctrl.select();
 	}
 }
 

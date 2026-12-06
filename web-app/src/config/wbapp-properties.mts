@@ -37,11 +37,6 @@ class Properties {
             checkLoginIframe: false, // Optional: Turn off iframe check if 3rd party cookie issues
             tokenRefreshInterval: 4 * 60 * 1000 // every 4 minutes
         },
-
-        links: {
-            homePage: "https://www.iqbserve.de",
-            DBConnectionExtension: "https://github.com/iqbserve/JamnJPSApp/blob/master/sample/dbconnections-extension/src/main/java/iqb/jps/sample/DBConnectionExtension.java"
-        }
     };
 
     get(key: string, defaultVal: any = null) {
@@ -92,16 +87,62 @@ class Properties {
         return this.get("webAuthenticationEnabled", false);
     }
 
-    getAuthenticationConfig() : ExtendedProperties {
+    getAuthenticationConfig(): ExtendedProperties {
         return this.get("authenticationConfig", {});
     }
 
-    getLoggingProperties() : ExtendedProperties{
+    getLoggingProperties(): ExtendedProperties {
         const pick = ["logLevel"];
         return Object.fromEntries(
             pick.map(key => [key, this.#entries[key]])
         ) as ExtendedProperties;
     }
+
 }
 
 export const WbProperties = new Properties();
+
+
+/**
+ * Link definitions.
+ */
+type LinkAttributes = {
+    href: string;
+    target?: string;
+    title?: string;
+}
+
+export class LinkDef {
+    href: string;
+    target?: string;
+    title?: string;
+
+    constructor(attributes: LinkAttributes) {
+        this.href = attributes.href;
+        this.target = attributes.target;
+        this.title = attributes.title;
+    }
+
+    tagAttributes() : string{
+        return `
+            href="${this.href}" target="${this.target || ''}" title="${this.title || ''}"
+        `;
+    }
+}
+
+function newLinkConstant(attributes: LinkAttributes): LinkDef {
+    return new LinkDef(attributes);
+}
+
+/**
+ * The actual link constant definitions.
+ */
+export const Links = Object.freeze({
+    homePage: newLinkConstant({ href: "https://iqbserve.de", target: "iqbhome", title: "IQB Services" }),
+    imprint: newLinkConstant({ href: "https://iqbserve.de/?page=impressum", target: "iqbhome", title: "Impressum" }),
+    projectRepo: newLinkConstant({ href: "", target: "gitrepo", title: "GitHub Project Repository" }),
+    projectReadmeLink: newLinkConstant({ href: "", target: "gitrepo", title: "Project README" }),
+    artifactRepo: newLinkConstant({ href: "https://devrepo.iqbserve.de", target: "iqbhome", title: "Demo Artifact Repository" }),
+    downloadLink: newLinkConstant({ href: "https://devrepo.iqbserve.de/iqb/distribution/jamn-JPSApp-0.0.1-SNAPSHOT.zip", target: "iqbhome", title: "Download Zip Distribution" }),
+    DBConnectionExtension: newLinkConstant({ href: "https://github.com/iqbserve/JamnJPSApp/blob/master/sample/dbconnections-extension/src/main/java/iqb/jps/sample/DBConnectionExtension.java", target: "gitrepo", title: "Database Connection Extension" })
+});
