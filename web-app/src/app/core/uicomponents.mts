@@ -757,7 +757,6 @@ export class TextfieldComp extends HTMLElement implements ValueComp {
         if (this.#initialized) return;
 
         const cls = UIDefaults.classes;
-        const type = this.getAttribute('type') || 'text';
         const id = newUId();
 
         this.classList.add(cls.wkv_comp());
@@ -768,6 +767,8 @@ export class TextfieldComp extends HTMLElement implements ValueComp {
         }
 
         this.ctrl = (this.querySelector("input") || document.createElement("input")) as HTMLInputElement;
+        const type = this.ctrl.getAttribute('type') || 'text';
+
         dolem(this.ctrl).class(cls.wkv_value_ctrl()).attrib({ type: type, id: id, ...UIDefaults.attributes.no_text_checks });
         if (!this.contains(this.ctrl)) {
             this.appendChild(this.ctrl);
