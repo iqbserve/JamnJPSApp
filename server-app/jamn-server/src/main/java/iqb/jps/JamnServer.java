@@ -522,7 +522,8 @@ public class JamnServer {
             // a usage counter for debugging purpose
             int usage = 0;
             try {
-                LOG.atDebug().log(() -> String.join(" ", socketIDText, "opened", socket.toString(), Thread.currentThread().getName()));
+                LOG.atDebug().log(() -> String.join(" ", socketIDText, "opened", socket.toString(),
+                        Thread.currentThread().getName()));
 
                 do {
                     keepAlive = false;
@@ -531,6 +532,12 @@ public class JamnServer {
                             .setContentLength("0")).addContextData(socketIDText);
 
                     String headerText = readHeader(inStream);
+                    if (headerText == null || headerText.isEmpty()) {
+                        String msg = headerText != null ? "Empty header received" : "EOF header received";
+                        LOG.atDebug().log(() -> String.join(" ", socketIDText, msg,
+                                socket.toString(), Thread.currentThread().getName()));
+                        break;
+                    }
                     response.contextData.add(headerText);
 
                     request = new RequestMessage(newHeader(headerText));
@@ -574,7 +581,7 @@ public class JamnServer {
                 LOG.warn(String.join(" ", socketIDText, String.valueOf(usage), e.getMessage()));
                 response.sendStatus(e.getHttpStatus());
             } catch (Exception e) {
-                LOG.error(String.format("Request handling internal ERROR: %s", socketIDText), e);
+                LOG.error("Request handling internal ERROR: {}", socketIDText, e);
                 // send 500 for any other exception
                 response.sendStatus(Status.SC_500_INTERNAL_ERROR);
             } finally {
@@ -666,42 +673,40 @@ public class JamnServer {
 
         /**
          */
-        protected String readHeader(InputStream inStream) throws IOException {
-            byte[] bytes;
-            int curByte = 0;
-            int headerEndFlag = 0;
+        public String readHeader(InputStream inStream) throws IOException {
+            final int CR = 13;
+            final int LF = 10;
 
-            ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream();
-            do {
-                if ((curByte = inStream.read()) == -1) {
-                    break; // end of stream
-                }
-                if (byteBuffer.size() >= maxHeaderSize) {
-                    throw new HttpRequestTooLargeException(
-                            String.format("Http header exceeds max size [%s]", maxHeaderSize),
-                            Status.SC_431_HEADER_TOO_LARGE);
+            byte[] buffer = new byte[maxHeaderSize];
+            int length = 0;
+            int currentByte;
+
+            while ((currentByte = inStream.read()) != -1) {
+                // Check size limit before adding
+                if (length >= maxHeaderSize) {
+                    throw new IOException("Header section exceeds maximum size of [" + maxHeaderSize + "] bytes");
                 }
 
-                if (curByte == 13) { // CR
-                    byteBuffer.write(curByte);
-                    if ((curByte = inStream.read()) == 10) { // LF
-                        byteBuffer.write(curByte);
-                        headerEndFlag++;
-                    } else if (curByte != -1) {
-                        byteBuffer.write(curByte);
-                    }
-                } else {
-                    byteBuffer.write(curByte);
-                    if (headerEndFlag == 1) {
-                        headerEndFlag--;
-                    }
-                }
-                // relies solely on the blocking read above (and the socket timeout) -
-                // available() is unreliable for end-of-header detection
-            } while (headerEndFlag < 2);
+                buffer[length++] = (byte) currentByte;
 
-            bytes = byteBuffer.toByteArray();
-            return new String(bytes, this.encoding).trim();
+                // Detect blank line: CR+LF+CR+LF (end of headers)
+                if (length >= 4
+                        && buffer[length - 4] == CR
+                        && buffer[length - 3] == LF
+                        && buffer[length - 2] == CR
+                        && buffer[length - 1] == LF) {
+                    // Header section complete; return without the final blank line
+                    return new String(buffer, 0, length - 2); // -2 to exclude the final CR+LF
+                }
+            }
+
+            // Stream ended
+            if (length == 0) {
+                return null; // Stream was empty
+            }
+
+            // Stream ended without blank line terminator
+            throw new IOException("Incomplete HTTP header section: missing blank line terminator");
         }
 
         /**
@@ -716,8 +721,13 @@ public class JamnServer {
          * </pre>
          */
         protected String readBody(InputStream inStream, int contentLength, String encoding) throws IOException {
-            if (contentLength <= 0) {
+            // Handle empty body
+            if (contentLength == 0) {
                 return "";
+            }
+            // Validate content length
+            if (contentLength < 0) {
+                throw new IOException("Invalid Content-Length: " + contentLength);
             }
             if (contentLength > maxContentLength) {
                 throw new HttpRequestTooLargeException(
@@ -837,12 +847,12 @@ public class JamnServer {
             try {
                 in.close();
             } catch (Exception e) {
-                LOG.warn(String.format("%s ERROR closing input after timeout [%s]", idText, e.toString()));
+                LOG.warn("{} ERROR closing input after timeout [{}]", idText, e.toString());
             }
             try {
                 out.close();
             } catch (Exception e) {
-                LOG.warn(String.format("%s ERROR closing output after timeout [%s]", idText, e.toString()));
+                LOG.warn("{} ERROR closing output after timeout [{}]", idText, e.toString());
             }
         }
     }
