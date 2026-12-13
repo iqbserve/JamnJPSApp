@@ -2,23 +2,23 @@
 
 import { Logger } from 'core/logging.mjs';
 import { LazyFunction, checkUrlAvailable, BackendServerUrl, decodeRequestParameter } from 'core/tools.mjs';
-import { SplitBarHandler } from 'core/view-classes.mjs';
+import { CollapseViewsNtf, SplitBarHandler, ViewClosedNtf, ViewCollapsedNtf, ViewOpenedNtf } from 'core/view-classes.mjs';
 import { WorkbenchViewManager } from 'core/view-manager.mjs';
-import { WebSocketConnection, type WsoMessageListener } from 'core/websocket.mjs';
+import { WebSocketConnection, WsoConnectionNtf, type WsoMessageListener } from 'core/websocket.mjs';
 import { WsoCommonMessage } from 'app/core/data-classes.mjs';
 import { NotificationHandler, Notification, type NotificationListener } from 'core/notification.mjs';
 import { WbProperties, Links } from 'config/wbapp-properties.mjs';
 import { WbAppConfig } from 'config/wbapp-config.mjs';
-import * as WbAppConfigCustomizer from 'config/wbapp-config-customizer.mjs';
-
-import * as Webapi from 'app/core/webapi.mjs';
-import * as Icons from 'core/icons.mjs';
-import { registerUIWebComponents, WbTitlebar, WbStatusline, WbSidebar } from 'app/core/uicomponents.mjs';
+import { registerUIWebComponents, WbTitlebar, WbStatusline, WbSidebar, ActionIcon } from 'app/core/uicomponents.mjs';
 import { onClicked, setVisibility, setDisplay, dolem } from 'core/uitools.mjs';
 import { addFeature, callFeature, initExtensionFeatures } from 'app/wb-features.mjs';
+import * as WbAppConfigCustomizer from 'config/wbapp-config-customizer.mjs';
+import * as Webapi from 'app/core/webapi.mjs';
+import * as Icons from 'core/icons.mjs';
 
 /* Types */
-import type { JSClass, SimpleProperties, ESModule, UserProfile, DialogMessage, ExtendedProperties } from 'types/commons';
+import type { Class, SimpleProperties, ESModule, UserProfile, ExtendedProperties } from 'types/commons';
+import { DlgMessage } from "./core/view-classes.mjs";
 import type { KeycloakIFace } from 'types/keycloak-provider';
 
 registerUIWebComponents();
@@ -41,7 +41,7 @@ let viewManager: WorkbenchViewManager;
 let webSocket: WebSocketConnection;
 let authProvider: AuthenticationProvider;
 
-const notificationHandler = new NotificationHandler();
+const notifyHandler = new NotificationHandler();
 
 /**
  * Application installation function
@@ -61,7 +61,7 @@ export function installApp(rootId: string) {
  */
 export const WorkbenchInterface = Object.freeze({
 
-	confirm: (msg: DialogMessage, cb: (value: boolean) => void) => {
+	confirm: (msg: DlgMessage, cb: (value: boolean) => void) => {
 		viewManager.promptConfirmation(msg, cb);
 	},
 
@@ -73,24 +73,16 @@ export const WorkbenchInterface = Object.freeze({
 		webSocket.addMessageListener(cb);
 	},
 
-	statusLineInfo: (info: string) => {
-		statusline.setInfoText(info);
+	subscribeForNotification: <T extends Notification>(types: Class<T> | Class<T>[], cb: NotificationListener<T>) => {
+		return notifyHandler.subscribe(types, cb);
 	},
 
-	titleInfo: (info: string) => {
-		titlebar.setTitleText(info);
-	},
-
-	subscribeForNotification: (cb: NotificationListener) => {
-		return notificationHandler.subscribe(cb);
-	},
-
-	unsubscribeNotification: (cb: NotificationListener) => {
-		notificationHandler.unsubscribe(cb);
+	unsubscribeNotification: <T extends Notification>(cb: NotificationListener<T>) => {
+		notifyHandler.unsubscribe(cb);
 	},
 
 	publish: (notification: Notification) => {
-		notificationHandler.publish(notification);
+		notifyHandler.publish(notification);
 	},
 
 	getAuthorizationToken: async () => {
@@ -106,9 +98,8 @@ export const WorkbenchInterface = Object.freeze({
 export function processSystemLogin() {
 	if (authProvider) {
 		if (authProvider.isLoggedIn()) {
-			WorkbenchInterface.confirm({
-				message: "<b>Log Off</b><br>Do you want to Log Off from the Server System?"
-			}, (value) => value ? authProvider.doLogOff() : null);
+			WorkbenchInterface.confirm(new DlgMessage("<b>Log Off</b><br>Do you want to Log Off from the Server System?"), 
+			(value) => value ? authProvider.doLogOff() : null);
 		} else {
 			authProvider.doLogIn();
 		}
@@ -129,7 +120,7 @@ function startApp() {
 			initApplicationFeatures();
 			initExtensionFeatures(appConfig, () => {
 
-				viewManager = new WorkbenchViewManager(document.getElementById("app-workarea") as HTMLElement);
+				viewManager = new WorkbenchViewManager(document.getElementById("app-workarea") as HTMLElement, WorkbenchInterface);
 
 				initWebSocket();
 				createUI();
@@ -163,10 +154,8 @@ function initApplicationFeatures() {
  */
 function initAuthentication(appStartCb: (authenticated: boolean) => void) {
 	authProvider = new AuthenticationProvider(WbProperties.getAuthenticationConfig());
-	WorkbenchInterface.subscribeForNotification((msg: Notification) => {
-		if (msg.type === "authentication") {
-			applyLoginState();
-		}
+	WorkbenchInterface.subscribeForNotification(AuthentificationNotif, (msg: Notification) => {
+		applyLoginState();
 	});
 
 	if (WbProperties.isWebAuthenticationEnabled()) {
@@ -272,18 +261,40 @@ function createUI() {
 
 	titlebar = (document.getElementById("app-titlebar") as WbTitlebar)
 		.setStepViewsUpAction(() => { viewManager.stepViewsUp(); }, "Backward step through views")
-		.setStepViewsDownAction(() => { viewManager.stepViewsDown(); }, "Forward step through views");
-	dolem(titlebar.logoLink).attrib({...Links.homePage});
-	dolem(titlebar.logoImg).attrib({"src": "assets/workbench-logo.png"});
+		.setStepViewsDownAction(() => { viewManager.stepViewsDown(); }, "Forward step through views")
+		.setCollapseViewsAction((icon: ActionIcon) => {
+			const flag = viewManager.hasCollapseableViews();
+			notifyHandler.publish(new CollapseViewsNtf(flag));
+		});
+
+	notifyHandler.subscribe([ViewCollapsedNtf, ViewClosedNtf, ViewOpenedNtf], () => {
+		const flag = viewManager.hasCollapseableViews();
+		titlebar.icoCollapse.switch({
+			flag: !flag, cb: (icon, flag) => {
+				icon.title = flag ? "Expand all Views" : "Collapse all Views";
+			}
+		});
+	});
+
+	dolem(titlebar.logoLink).attribs({ ...Links.homePage });
+	dolem(titlebar.logoImg).attribs({ "src": "assets/workbench-logo.png" });
 
 	statusline = (document.getElementById("app-statusline") as WbStatusline);
-	dolem(statusline.imprintLink).attrib({...Links.imprint});
-	dolem(statusline.projectLink).attrib({...Links.projectRepo});
+	dolem(statusline.imprintLink).attribs({ ...Links.imprint });
+	dolem(statusline.projectLink).attribs({ ...Links.projectRepo });
+	dolem(statusline.statusItembar).add("i", (item) => {
+		item.class(Icons.broadcast("class")).attrib("data-elem", "wsoIcon");
+
+		notifyHandler.subscribe(WsoConnectionNtf, (ntf) => {
+			item.elem.title = ntf.isConnected() ? "WebSocket [connected]" : "WebSocket [NOT connected]. Will reconnect automatically";
+			item.elem.style.setProperty("color", ntf.isConnected() ? "" : "var(--icon-disabled-fg)");
+		});
+	});
 
 	createSidebar();
 	createIntroBox();
 
-	WorkbenchInterface.titleInfo(`Tiny Demo - V.${systemInfo.version}`);
+	titlebar.setTitleText(`Workdemo App - V.${systemInfo.version}`);
 }
 
 /**
@@ -354,6 +365,17 @@ function createIntroBox() {
 
 /**
  */
+class AuthentificationNotif extends Notification {
+	constructor(authenticated: boolean) {
+		super(authenticated);
+	}
+	isAuthenticated(): boolean {
+		return this.value as boolean;
+	}
+}
+
+/**
+ */
 class AuthenticationProvider {
 	module!: ESModule;
 	instance!: KeycloakIFace;
@@ -382,7 +404,7 @@ class AuthenticationProvider {
 
 	notify() {
 		if (this.#config.notifyingEnabled) {
-			const msg = new Notification("authentication", { authenticated: this.isAuthenticated });
+			const msg = new AuthentificationNotif(this.isAuthenticated);
 			WorkbenchInterface.publish(msg);
 		}
 	}
@@ -391,7 +413,7 @@ class AuthenticationProvider {
 		if (this.instance == null) {
 			checkUrlAvailable(this.#config.serverUrl as string, (available) => {
 				if (available) {
-					const provider = this.module.default as JSClass;
+					const provider = this.module.default as Class;
 					this.instance = new provider({
 						url: this.#config.serverUrl,
 						realm: this.#config.realm,

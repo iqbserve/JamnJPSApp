@@ -7,33 +7,62 @@ import * as Icons from 'core/icons.mjs';
 import type { ConfigObject, ValueComp } from 'types/commons';
 
 /**
+ */
+class CompInitializer {
+    #initialized = false;
+
+    run(cb: () => void) {
+        if (this.#initialized) { return; }
+        cb();
+        this.#initialized = true;
+    }
+
+    reset() {
+        this.#initialized = false;
+    }
+
+    isInitialized() {
+        return this.#initialized;
+    }   
+}
+
+/**
+ */
+function getOrCreateCompLabelFor(target: HTMLElement, required: boolean = false): HTMLLabelElement {
+    let label = target.querySelector("label") as HTMLLabelElement;
+    if (!label) {
+        label = document.createElement("label") as HTMLLabelElement;
+        if (!required) {
+            label.style.display = "none";
+        }
+    }
+    return label;
+}
+
+/**
  * View titelbar component
  */
 export class ViewTitlebar extends HTMLElement {
     static TagName = "view-titlebar";
 
+    titleText!: HTMLElement;
+    leftIconbar!: HTMLElement;
+    rightIconbar!: HTMLElement;
     #iconAliasMap: Record<string, string> = {};
-    #title!: HTMLElement;
-    #leftIconbar!: HTMLElement;
-    #rightIconbar!: HTMLElement;
-    #initialized = false;
+    #initializer = new CompInitializer();
 
     connectedCallback() {
-        if (this.#initialized) { return; }
-        const cls = UIDefaults.classes;
+        this.#initializer.run(() => {
+            dolem(this).class("view-titlebar").html(`
+                <span class="iconbar" data-elem="leftIconbar"></span>
+                <span class="titletext" data-elem="title"></span>
+                <span class="iconbar" data-elem="rightIconbar" style="flex-direction: row-reverse;"></span>
+            `);
 
-        dolem(this).class("view-titlebar");
-        this.innerHTML = `
-            <span class="iconbar" data-elem="leftIconbar" style=""></span>
-            <span class="titletext" data-elem="title" style=""></span>
-            <span class="iconbar" data-elem="rightIconbar" style="flex-direction: row-reverse;"></span>
-        `;
-
-        this.#title = queryName(this, "title");
-        this.#leftIconbar = queryName(this, "leftIconbar");
-        this.#rightIconbar = queryName(this, "rightIconbar");
-
-        this.#initialized = true;
+            this.titleText = queryName(this, "title");
+            this.leftIconbar = queryName(this, "leftIconbar");
+            this.rightIconbar = queryName(this, "rightIconbar");
+        });
     }
 
     #setIconAlias(name: string, alias: string) {
@@ -42,7 +71,7 @@ export class ViewTitlebar extends HTMLElement {
     }
 
     setTitleText(text: string) {
-        this.#title!.innerText = text;
+        this.titleText!.innerText = text;
         return this;
     }
 
@@ -56,9 +85,9 @@ export class ViewTitlebar extends HTMLElement {
     addIconLeft(options: { alias?: string, title?: string, position?: "start" | "end" }, iconname: string, cb: (evt: Event | null) => void) {
         const icon = ActionIcon.newIcon(iconname).setTitle(options.title ?? "");
         if (options.position === "start") {
-            this.#leftIconbar.prepend(icon);
+            this.leftIconbar.prepend(icon);
         } else {
-            this.#leftIconbar.appendChild(icon);
+            this.leftIconbar.appendChild(icon);
         }
         if (options.alias) {
             this.#setIconAlias(iconname, options.alias);
@@ -70,9 +99,9 @@ export class ViewTitlebar extends HTMLElement {
     addIconRight(options: { alias?: string, title?: string, position?: "start" | "end" }, iconname: string, cb: (evt: Event | null) => void) {
         const icon = ActionIcon.newIcon(iconname).setTitle(options.title ?? "");
         if (options.position === "start") {
-            this.#rightIconbar.prepend(icon);
+            this.rightIconbar.prepend(icon);
         } else {
-            this.#rightIconbar.appendChild(icon);
+            this.rightIconbar.appendChild(icon);
         }
         if (options.alias) {
             this.#setIconAlias(iconname, options.alias);
@@ -107,51 +136,65 @@ export class ViewTitlebar extends HTMLElement {
 export class WbTitlebar extends HTMLElement {
     static TagName = "wb-titlebar";
 
-    #titleText!: HTMLElement;
-    #icoStepup!: HTMLElement;
-    #icoStepdown!: HTMLElement;
+    titleText!: HTMLElement;
+    icoStepup!: HTMLElement;
+    icoStepdown!: HTMLElement;
+    icoCollapse!: ActionIcon;
     logoLink!: HTMLElement;
     logoImg!: HTMLImageElement;
+    #initializer = new CompInitializer();
 
     connectedCallback() {
+        this.#initializer.run(() => {
 
-        const cls = UIDefaults.classes;
-        const icoUp = Icons.caretup();
-        const icoDown = Icons.caretdown();
-        
-        this.innerHTML = `
-            <a style="min-width: fit-content;">
-                <img class="wtb-item" alt="logo" style="width: 22px; height: 22px;">
-            </a>
-            <span class="wtb-item" style="min-width: fit-content;">Jamn Workbench -</span>
-            <span class="wtb-item" data-elem="titleText" style="width: 100%; user-select: text;">[ ]</span>
-            <span class="wtb-item wtb-ctrl-panel">
-                <a-icon iconname=${icoUp} title="Backward step through views"></a-icon>
-                <a-icon iconname=${icoDown} title="Forward step through views"></a-icon>
-            </span>
-        `;
+            const icoUp = Icons.caretup();
+            const icoDown = Icons.caretdown();
+            const icoCollapse = Icons.collapse();
 
-        this.#titleText = queryName(this, "titleText");
-        this.#icoStepup = querySelect(this, `a-icon[iconname='${icoUp}']`);
-        this.#icoStepdown = querySelect(this, `a-icon[iconname='${icoDown}']`);
-        this.logoLink = this.firstElementChild as HTMLElement;
-        this.logoImg = this.logoLink.firstElementChild as HTMLImageElement;
+            this.innerHTML = `
+                <a style="min-width: fit-content;">
+                    <img class="wtb-item" alt="logo" style="width: 22px; height: 22px;">
+                </a>
+                <span class="wtb-item" style="min-width: fit-content;">Jamn Workbench -</span>
+                <span class="wtb-item" data-elem="titleText" style="width: 100%; user-select: text;">[ ]</span>
+                <span class="wtb-item wtb-ctrl-panel">
+                    <a-icon iconname=${icoCollapse} title="Expand/Collapse all Views"></a-icon>
+                    <span class="icon-separator" style="margin-left: 5px; margin-right: 5px;"></span>
+                    <a-icon iconname=${icoUp} title="Backward step through views"></a-icon>
+                    <a-icon iconname=${icoDown} title="Forward step through views"></a-icon>
+                </span>
+            `;
+
+            this.titleText = queryName(this, "titleText");
+            this.icoStepup = querySelect(this, `a-icon[iconname='${icoUp}']`);
+            this.icoStepdown = querySelect(this, `a-icon[iconname='${icoDown}']`);
+            this.icoCollapse = querySelect(this, `a-icon[iconname='${icoCollapse}']`) as ActionIcon;
+            this.logoLink = this.firstElementChild as HTMLElement;
+            this.logoImg = this.logoLink.firstElementChild as HTMLImageElement;
+        });
     }
 
     setStepViewsDownAction(cb: () => void, title?: string) {
-        if (title) { this.#icoStepdown!.title = title; }
-        onClicked(this.#icoStepdown, () => { cb(); });
+        if (title) { this.icoStepdown!.title = title; }
+        onClicked(this.icoStepdown, () => { cb(); });
         return this;
     }
 
     setStepViewsUpAction(cb: () => void, title?: string) {
-        if (title) { this.#icoStepup!.title = title; }
-        onClicked(this.#icoStepup, () => { cb(); });
+        if (title) { this.icoStepup!.title = title; }
+        onClicked(this.icoStepup, () => { cb(); });
+        return this;
+    }
+
+    setCollapseViewsAction(cb: (icon: ActionIcon) => void, title?: string) {
+        onClicked(this.icoCollapse, () => {
+            cb(this.icoCollapse);
+        });
         return this;
     }
 
     setTitleText(text: string) {
-        this.#titleText!.innerHTML = `[ ${text} ]`;
+        this.titleText!.innerHTML = `[ ${text} ]`;
     }
 }
 
@@ -164,29 +207,45 @@ export class WbStatusline extends HTMLElement {
     infoText!: HTMLElement;
     imprintLink!: HTMLElement;
     projectLink!: HTMLElement;
+    statusItembar!: HTMLElement;
+    #initializer = new CompInitializer();
 
     connectedCallback() {
+        this.#initializer.run(() => {
 
-        const cls = UIDefaults.classes;
+            const cls = UIDefaults.classes;
 
-        this.innerHTML = `
-            <span class="wsl-item" style="width: 30px">Info:</span>
-            <span class="wsl-item" data-elem="infoText" style="width: 100%; user-select: text"></span>
-            <span class="wsl-item" style="text-align: right">
-                <a class="${cls.wkv_link_ctrl()}"  data-elem="imprintLink" style="text-decoration: none">Impressum</a>
-            </span>
-            <span class="wsl-item" style="width: 50px; margin-right: 5px; text-align: center">
-                <a class="${Icons.github("class")}" data-elem="projectLink"></a>
-            </span>
-        `;
+            this.innerHTML = `
+                <span class="wsl-item" style="width: 30px">Info:</span>
+                <span class="wsl-item" data-elem="infoText" style="width: 100%; user-select: text"></span>
+                <span data-elem="statusItembar" class="wkv-rowcomp" style="width: fit-content; text-align: right; margin-right: 10px; gap: 15px;">
+                </span>
+                <span class="wsl-item" style="width: fit-content; text-align: right;">
+                    <a class="${cls.wkv_link_ctrl()}" data-elem="imprintLink" style="text-decoration: none">Impressum</a>
+                </span>
+                <span class="wsl-item" style="width: fit-content; margin-right: 10px; text-align: center">
+                    <a class="${Icons.github("class")}" data-elem="projectLink"></a>
+                </span>
+            `;
 
-        this.infoText = queryName(this, "infoText");
-        this.projectLink = queryName(this, "projectLink");
-        this.imprintLink = queryName(this, "imprintLink");
+            this.infoText = queryName(this, "infoText");
+            this.projectLink = queryName(this, "projectLink");
+            this.imprintLink = queryName(this, "imprintLink");
+            this.statusItembar = queryName(this, "statusItembar");
+
+        });
     }
 
     setInfoText(text: string) {
         this.infoText.innerHTML = text;
+    }
+
+    addStatusItem(item: HTMLElement) {
+        this.statusItembar.appendChild(item);
+    }
+    
+    getStatusItem(name: string) : HTMLElement{
+        return queryName(this, name, false);
     }
 }
 
@@ -488,11 +547,7 @@ export class ActionIcon extends HTMLElement {
     }
 
     setEnabled(flag: boolean) {
-        if (flag) {
-            this.style.setProperty("pointer-events", "all");
-        } else {
-            this.style.setProperty("pointer-events", "none");
-        }
+        this.classList.toggle("icon-disabled", !flag);
     }
 
     switch(options?: { flag?: boolean, cb?: (icon: ActionIcon, flag: boolean) => void }): void {
@@ -514,7 +569,7 @@ export class ActionIcon extends HTMLElement {
         this.setAttribute("title", title);
         return this;
     }
- }
+}
 
 /**
  * Simple CRUD component
@@ -539,7 +594,7 @@ export class SimpleCrudComp extends HTMLElement implements ValueComp {
     #iconDelete!: ActionIcon;
     #separator!: HTMLElement;
 
-    #initialized = false;
+    #initializer = new CompInitializer();
 
     attributeChangedCallback(name: string, oldValue: string, newValue: string) {
         this.connectedCallback();
@@ -553,46 +608,46 @@ export class SimpleCrudComp extends HTMLElement implements ValueComp {
     }
 
     connectedCallback() {
-        if (this.#initialized) return;
+        this.#initializer.run(() => {
 
-        const cls = UIDefaults.classes;
-        const tfDataId = newUId();
+            const cls = UIDefaults.classes;
+            const tfDataId = newUId();
 
-        this.classList.add(cls.wkv_comp());
-        this.style.gap = this.style.gap ? this.style.gap : "10px";
+            this.classList.add(cls.wkv_comp());
+            this.style.gap = this.style.gap ? this.style.gap : "10px";
 
-        this.innerHTML = `
-            <span class="${cls.wkv_comp()}" style="align-items: center">
-                <datalist></datalist>
-                <label class="wkv-label-ctrl" for="${tfDataId}" style="width: 80px; display: none">Name:</label>
-                <input class="wkv-value-ctrl" type="text" id="${tfDataId}" placeholder="name" style="width: 200px" />
-            </span>
-
-            <span class="${cls.wkv_comp()}" style="align-items: center; gap: 20px" data-elem="actionBar">
-                <a-icon iconname="${Icons.eraser()}" title="Clear current selection" style="order: 1">
-                </a-icon>
-                <a-icon iconname="${Icons.save()}" title="Save current selection" style="order: 2">
-                </a-icon>
-                <span style="height: 20px; border-right: 1px solid var(--border-gray); order: 3;" data-elem="separator">
+            this.innerHTML = `
+                <span class="${cls.wkv_comp()}" style="align-items: center">
+                    <datalist></datalist>
+                    <label class="wkv-label-ctrl" for="${tfDataId}" style="width: 80px; display: none">Name:</label>
+                    <input class="wkv-value-ctrl" type="text" id="${tfDataId}" placeholder="name" style="width: 200px" />
                 </span>
-                <a-icon iconname="${Icons.trash()}" title="Delete current selection" style="order: 4">
-                </a-icon>
-            </span>
-        `;
 
-        this.#tfData = querySelect(this, `input`) as HTMLInputElement;
-        this.#lbData = querySelect(this, `label`) as HTMLLabelElement;
-        this.#dataList = new DataList(this.#tfData, querySelect(this, `datalist`) as HTMLDataListElement);
+                <span class="${cls.wkv_comp()}" style="align-items: center; gap: 20px" data-elem="actionBar">
+                    <a-icon iconname="${Icons.eraser()}" title="Clear current selection" style="order: 1">
+                    </a-icon>
+                    <a-icon iconname="${Icons.save()}" title="Save current selection" style="order: 2">
+                    </a-icon>
+                    <span class="icon-separator" style="order: 3;" data-elem="separator">
+                    </span>
+                    <a-icon iconname="${Icons.trash()}" title="Delete current selection" style="order: 4">
+                    </a-icon>
+                </span>
+            `;
 
-        this.#actionBar = queryName(this, "actionBar") as HTMLElement;
-        this.#separator = queryName(this, "separator") as HTMLElement;
-        this.#iconErase = querySelect(this, `[iconname="${Icons.eraser()}"]`) as ActionIcon;
-        this.#iconSave = querySelect(this, `[iconname="${Icons.save()}"]`) as ActionIcon;
-        this.#iconDelete = querySelect(this, `[iconname="${Icons.trash()}"]`) as ActionIcon;
+            this.#tfData = querySelect(this, `input`) as HTMLInputElement;
+            this.#lbData = querySelect(this, `label`) as HTMLLabelElement;
+            this.#dataList = new DataList(this.#tfData, querySelect(this, `datalist`) as HTMLDataListElement);
 
-        dolem(this.#tfData).attrib(UIDefaults.attributes.no_text_checks);
+            this.#actionBar = queryName(this, "actionBar") as HTMLElement;
+            this.#separator = queryName(this, "separator") as HTMLElement;
+            this.#iconErase = querySelect(this, `[iconname="${Icons.eraser()}"]`) as ActionIcon;
+            this.#iconSave = querySelect(this, `[iconname="${Icons.save()}"]`) as ActionIcon;
+            this.#iconDelete = querySelect(this, `[iconname="${Icons.trash()}"]`) as ActionIcon;
 
-        this.#initialized = true;
+            dolem(this.#tfData).attribs(UIDefaults.attributes.no_text_checks);
+
+        });
     }
 
     build() {
@@ -600,7 +655,7 @@ export class SimpleCrudComp extends HTMLElement implements ValueComp {
         return this;
     }
 
-    setStyle(styleProps: Record<string, string>) {
+    setStyle(styleProps: Record<string, string> | string) {
         dolem(this).style(styleProps);
         return this;
     }
@@ -711,18 +766,6 @@ export class SimpleCrudComp extends HTMLElement implements ValueComp {
     }
 }
 
-
-function getCompLabelFor(target: HTMLElement, required: boolean = false): HTMLLabelElement {
-    let label = target.querySelector("label") as HTMLLabelElement;
-    if (!label) {
-        label = document.createElement("label") as HTMLLabelElement;
-        if (!required) {
-            label.style.display = "none";
-        }
-    }
-    return label;
-}
-
 /**
  * Simple text input component
  */
@@ -731,9 +774,9 @@ export class TextfieldComp extends HTMLElement implements ValueComp {
 
     static observedAttributes = ['placeholder', 'title', 'readonly'];
 
-    #initialized = false;
     label!: HTMLLabelElement;
     ctrl!: HTMLInputElement;
+    #initializer = new CompInitializer();
 
     attributeChangedCallback(name: string, oldValue: string, newValue: string) {
         this.connectedCallback();
@@ -754,27 +797,27 @@ export class TextfieldComp extends HTMLElement implements ValueComp {
     }
 
     connectedCallback() {
-        if (this.#initialized) return;
+        this.#initializer.run(() => {
 
-        const cls = UIDefaults.classes;
-        const id = newUId();
+            const cls = UIDefaults.classes;
+            const id = newUId();
 
-        this.classList.add(cls.wkv_comp());
-        this.label = getCompLabelFor(this);
-        dolem(this.label).class(cls.wkv_label_ctrl()).attrib({ for: id });
-        if (!this.contains(this.label)) {
-            this.appendChild(this.label);
-        }
+            this.classList.add(cls.wkv_comp());
+            this.label = getOrCreateCompLabelFor(this);
+            dolem(this.label).class(cls.wkv_label_ctrl()).attribs({ for: id });
+            if (!this.contains(this.label)) {
+                this.appendChild(this.label);
+            }
 
-        this.ctrl = (this.querySelector("input") || document.createElement("input")) as HTMLInputElement;
-        const type = this.ctrl.getAttribute('type') || 'text';
+            this.ctrl = (this.querySelector("input") || document.createElement("input")) as HTMLInputElement;
+            const type = this.ctrl.getAttribute('type') || 'text';
 
-        dolem(this.ctrl).class(cls.wkv_value_ctrl()).attrib({ type: type, id: id, ...UIDefaults.attributes.no_text_checks });
-        if (!this.contains(this.ctrl)) {
-            this.appendChild(this.ctrl);
-        }
+            dolem(this.ctrl).class(cls.wkv_value_ctrl()).attribs({ type: type, id: id, ...UIDefaults.attributes.no_text_checks });
+            if (!this.contains(this.ctrl)) {
+                this.appendChild(this.ctrl);
+            }
 
-        this.#initialized = true;
+        });
     }
 
     setLabelText(text: string) {
@@ -805,9 +848,9 @@ export class TextareaComp extends HTMLElement implements ValueComp {
 
     static observedAttributes = ['placeholder', 'title', 'readonly', 'rows'];
 
-    #initialized = false;
     label!: HTMLLabelElement;
     ctrl!: HTMLTextAreaElement;
+    #initializer = new CompInitializer();
 
     attributeChangedCallback(name: string, oldValue: string, newValue: string) {
         this.connectedCallback();
@@ -830,25 +873,25 @@ export class TextareaComp extends HTMLElement implements ValueComp {
     }
 
     connectedCallback() {
-        if (this.#initialized) return;
+        this.#initializer.run(() => {
 
-        const cls = UIDefaults.classes;
-        const id = newUId();
+            const cls = UIDefaults.classes;
+            const id = newUId();
 
-        this.classList.add(cls.wkv_comp());
-        this.label = getCompLabelFor(this);
-        dolem(this.label).class(cls.wkv_label_ctrl()).attrib({ for: id });
-        if (!this.contains(this.label)) {
-            this.appendChild(this.label);
-        }
+            this.classList.add(cls.wkv_comp());
+            this.label = getOrCreateCompLabelFor(this);
+            dolem(this.label).class(cls.wkv_label_ctrl()).attribs({ for: id });
+            if (!this.contains(this.label)) {
+                this.appendChild(this.label);
+            }
 
-        this.ctrl = (this.querySelector("textarea") || document.createElement("textarea")) as HTMLTextAreaElement;
-        dolem(this.ctrl).class(cls.wkv_textarea_ctrl()).attrib({ id: id, ...UIDefaults.attributes.no_text_checks });
-        if (!this.contains(this.ctrl)) {
-            this.appendChild(this.ctrl);
-        }
+            this.ctrl = (this.querySelector("textarea") || document.createElement("textarea")) as HTMLTextAreaElement;
+            dolem(this.ctrl).class(cls.wkv_textarea_ctrl()).attribs({ id: id, ...UIDefaults.attributes.no_text_checks });
+            if (!this.contains(this.ctrl)) {
+                this.appendChild(this.ctrl);
+            }
 
-        this.#initialized = true;
+        });
     }
 
     setLabelText(text: string) {
@@ -874,9 +917,9 @@ export class ButtonComp extends HTMLElement {
 
     static observedAttributes = ['text', 'iconname', 'title'];
 
-    #initialized = false;
     label!: HTMLLabelElement;
     ctrl!: HTMLButtonElement;
+    #initializer = new CompInitializer();
 
     attributeChangedCallback(name: string, oldValue: string, newValue: string) {
         this.connectedCallback();
@@ -890,26 +933,26 @@ export class ButtonComp extends HTMLElement {
     }
 
     connectedCallback() {
-        if (this.#initialized) return;
+        this.#initializer.run(() => {
 
-        const cls = UIDefaults.classes;
-        const id = newUId();
+            const cls = UIDefaults.classes;
+            const id = newUId();
 
-        this.classList.add(cls.wkv_comp());
+            this.classList.add(cls.wkv_comp());
 
-        this.label = getCompLabelFor(this);
-        dolem(this.label).class(cls.wkv_label_ctrl()).attrib({ for: id });
-        if (!this.contains(this.label)) {
-            this.appendChild(this.label);
-        }
+            this.label = getOrCreateCompLabelFor(this);
+            dolem(this.label).class(cls.wkv_label_ctrl()).attribs({ for: id });
+            if (!this.contains(this.label)) {
+                this.appendChild(this.label);
+            }
 
-        this.ctrl = (this.querySelector("button") || document.createElement("button")) as HTMLButtonElement;
-        dolem(this.ctrl).class(cls.wkv_button_ctrl()).attrib({ type: "button", id: id });
-        if (!this.contains(this.ctrl)) {
-            this.appendChild(this.ctrl);
-        }
+            this.ctrl = (this.querySelector("button") || document.createElement("button")) as HTMLButtonElement;
+            dolem(this.ctrl).class(cls.wkv_button_ctrl()).attribs({ type: "button", id: id });
+            if (!this.contains(this.ctrl)) {
+                this.appendChild(this.ctrl);
+            }
 
-        this.#initialized = true;
+        });
     }
 
     setLabelText(text: string) {
@@ -943,30 +986,30 @@ export class IconbarComp extends HTMLElement {
 
     static observedAttributes = [];
 
-    #initialized = false;
     #icons: Record<string, ActionIcon> = {};
+    #initializer = new CompInitializer();
 
     attributeChangedCallback(name: string, oldValue: string, newValue: string) {
         this.connectedCallback();
     }
 
     connectedCallback() {
-        if (this.#initialized) return;
+        this.#initializer.run(() => {
 
-        const cls = UIDefaults.classes;
+            const cls = UIDefaults.classes;
 
-        this.classList.add(cls.wkv_comp());
+            this.classList.add(cls.wkv_comp());
 
-        // Collect child a-icon elements
+            // Collect child a-icon elements
 
-        for (const icon of this.querySelectorAll(ActionIcon.TagName)) {
-            const name = icon.getAttribute('iconname');
-            if (name) {
-                this.#icons[name] = icon as ActionIcon;
+            for (const icon of this.querySelectorAll(ActionIcon.TagName)) {
+                const name = icon.getAttribute('iconname');
+                if (name) {
+                    this.#icons[name] = icon as ActionIcon;
+                }
             }
-        }
 
-        this.#initialized = true;
+        });
     }
 
     getIcons(): Record<string, ActionIcon> {
@@ -985,9 +1028,9 @@ export class RadioButtonComp extends HTMLElement implements ValueComp {
 
     static observedAttributes = ['label', 'group', 'title'];
 
-    #initialized = false;
     label!: HTMLLabelElement;
     ctrl!: HTMLInputElement;
+    #initializer = new CompInitializer();
 
     attributeChangedCallback(name: string, oldValue: string, newValue: string) {
         this.connectedCallback();
@@ -1001,26 +1044,26 @@ export class RadioButtonComp extends HTMLElement implements ValueComp {
     }
 
     connectedCallback() {
-        if (this.#initialized) return;
+        this.#initializer.run(() => {
 
-        const cls = UIDefaults.classes;
-        const id = newUId();
+            const cls = UIDefaults.classes;
+            const id = newUId();
 
-        this.classList.add(cls.wkv_comp());
+            this.classList.add(cls.wkv_comp());
 
-        this.ctrl = (this.querySelector("input") || document.createElement("input")) as HTMLInputElement;
-        dolem(this.ctrl).class(cls.wkv_value_ctrl(), cls.wkv_radiobutton_ctrl()).attrib({ type: "radio", id: id });
-        if (!this.contains(this.ctrl)) {
-            this.appendChild(this.ctrl);
-        }
+            this.ctrl = (this.querySelector("input") || document.createElement("input")) as HTMLInputElement;
+            dolem(this.ctrl).class(cls.wkv_value_ctrl(), cls.wkv_radiobutton_ctrl()).attribs({ type: "radio", id: id });
+            if (!this.contains(this.ctrl)) {
+                this.appendChild(this.ctrl);
+            }
 
-        this.label = getCompLabelFor(this, true);
-        dolem(this.label).class(cls.wkv_label_ctrl()).attrib({ for: id });
-        if (!this.contains(this.label)) {
-            this.appendChild(this.label);
-        }
+            this.label = getOrCreateCompLabelFor(this, true);
+            dolem(this.label).class(cls.wkv_label_ctrl()).attribs({ for: id });
+            if (!this.contains(this.label)) {
+                this.appendChild(this.label);
+            }
 
-        this.#initialized = true;
+        });
     }
 
     setLabelText(text: string) {
@@ -1062,9 +1105,9 @@ export class CheckBoxComp extends HTMLElement implements ValueComp {
 
     static observedAttributes = ['label', 'title'];
 
-    #initialized = false;
     label!: HTMLLabelElement;
     ctrl!: HTMLInputElement;
+    #initializer = new CompInitializer();
 
     attributeChangedCallback(name: string, oldValue: string, newValue: string) {
         this.connectedCallback();
@@ -1076,26 +1119,25 @@ export class CheckBoxComp extends HTMLElement implements ValueComp {
     }
 
     connectedCallback() {
-        if (this.#initialized) return;
+        this.#initializer.run(() => {
+            const cls = UIDefaults.classes;
+            const id = newUId();
 
-        const cls = UIDefaults.classes;
-        const id = newUId();
+            this.classList.add(cls.wkv_comp());
 
-        this.classList.add(cls.wkv_comp());
+            this.ctrl = (this.querySelector("input") || document.createElement("input")) as HTMLInputElement;
+            dolem(this.ctrl).class(cls.wkv_value_ctrl(), cls.wkv_checkbox_ctrl()).attribs({ type: "checkbox", id: id });
+            if (!this.contains(this.ctrl)) {
+                this.appendChild(this.ctrl);
+            }
 
-        this.ctrl = (this.querySelector("input") || document.createElement("input")) as HTMLInputElement;
-        dolem(this.ctrl).class(cls.wkv_value_ctrl(), cls.wkv_checkbox_ctrl()).attrib({ type: "checkbox", id: id });
-        if (!this.contains(this.ctrl)) {
-            this.appendChild(this.ctrl);
-        }
+            this.label = getOrCreateCompLabelFor(this, true);
+            dolem(this.label).class(cls.wkv_label_ctrl()).attribs({ for: id });
+            if (!this.contains(this.label)) {
+                this.appendChild(this.label);
+            }
 
-        this.label = getCompLabelFor(this, true);
-        dolem(this.label).class(cls.wkv_label_ctrl()).attrib({ for: id });
-        if (!this.contains(this.label)) {
-            this.appendChild(this.label);
-        }
-
-        this.#initialized = true;
+        });
     }
 
     setLabelText(text: string) {
@@ -1131,10 +1173,10 @@ export class ComboboxComp extends HTMLElement implements ValueComp {
 
     static observedAttributes = ['placeholder', 'title', 'options'];
 
-    #initialized = false;
-    #dataList!: DataList;
     label!: HTMLLabelElement;
     ctrl!: HTMLInputElement;
+    #dataList!: DataList;
+    #initializer = new CompInitializer();
 
     attributeChangedCallback(name: string, oldValue: string, newValue: string) {
         this.connectedCallback();
@@ -1148,32 +1190,32 @@ export class ComboboxComp extends HTMLElement implements ValueComp {
     }
 
     connectedCallback() {
-        if (this.#initialized) return;
+        this.#initializer.run(() => {
 
-        const cls = UIDefaults.classes;
+            const cls = UIDefaults.classes;
 
-        const type = this.getAttribute('type') || 'text';
-        const id = newUId();
+            const type = this.getAttribute('type') || 'text';
+            const id = newUId();
 
-        this.classList.add(cls.wkv_comp());
+            this.classList.add(cls.wkv_comp());
 
-        this.label = getCompLabelFor(this);
-        dolem(this.label).class(cls.wkv_label_ctrl()).attrib({ for: id });
-        if (!this.contains(this.label)) {
-            this.appendChild(this.label);
-        }
+            this.label = getOrCreateCompLabelFor(this);
+            dolem(this.label).class(cls.wkv_label_ctrl()).attribs({ for: id });
+            if (!this.contains(this.label)) {
+                this.appendChild(this.label);
+            }
 
-        this.ctrl = (this.querySelector("input") || document.createElement("input")) as HTMLInputElement;
-        dolem(this.ctrl).class(cls.wkv_value_ctrl()).attrib({ type: type, id: id, ...UIDefaults.attributes.no_text_checks });
-        if (!this.contains(this.ctrl)) {
-            this.appendChild(this.ctrl);
-        }
+            this.ctrl = (this.querySelector("input") || document.createElement("input")) as HTMLInputElement;
+            dolem(this.ctrl).class(cls.wkv_value_ctrl()).attribs({ type: type, id: id, ...UIDefaults.attributes.no_text_checks });
+            if (!this.contains(this.ctrl)) {
+                this.appendChild(this.ctrl);
+            }
 
-        const dataListElement = document.createElement("datalist") as HTMLDataListElement;
-        this.appendChild(dataListElement);
-        this.#dataList = new DataList(this.ctrl, dataListElement);
+            const dataListElement = document.createElement("datalist") as HTMLDataListElement;
+            this.appendChild(dataListElement);
+            this.#dataList = new DataList(this.ctrl, dataListElement);
 
-        this.#initialized = true;
+        });
     }
 
     setLabelText(text: string) {

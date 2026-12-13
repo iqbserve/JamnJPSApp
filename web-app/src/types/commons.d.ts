@@ -19,9 +19,7 @@ export type ConfigObject = Record<string, string | Array<ConfigObject>>;
 /**
  * JS class.
  */
-export type JSClass = {
-    new(...args: unknown[]): unknown;
-}
+export type Class<T = any> = new (...args: any[]) => T;
 
 /**
  * ES module.
@@ -64,15 +62,6 @@ export type UserProfile = {
     email?: string;
     firstName?: string;
     lastName?: string;
-}
-
-/**
- * Dialog message.
- */
-export type DialogMessage = {
-    title?: string;
-    message: string;
-    data?: string;
 }
 
 /**

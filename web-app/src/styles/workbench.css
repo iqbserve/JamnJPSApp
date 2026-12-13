@@ -63,6 +63,7 @@
     --wkv-header-menu-trigger-accent: #4b4a4a;
 
     --item-disabled-fg: dimgray;
+    --icon-disabled-fg: #6c6c6c;
 
     --standard-font: sans-serif;
     --console-font: Lucida Console, monospace;
@@ -132,7 +133,7 @@ body {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 4px;
+    gap: 10px;
     font-size: 18px;
     margin-right: 20px;
 }
@@ -298,6 +299,11 @@ body {
 .item-disabled {
     font-style: oblique;
     color: var(--item-disabled-fg) !important;
+}
+
+.icon-disabled {
+    pointer-events: none;
+    color: var(--icon-disabled-fg) !important;
 }
 
 /**
@@ -732,11 +738,13 @@ tr.wkv:hover td {
  }
 
 .std-dlg-content-area {
+    display: inline-block;
+    line-height: 1.7rem;
     font-size: var(--std-dlg-content-font-size);
     padding-top: 15px;
-    padding-left: 15px;
-    padding-right: 15px;
-    padding-bottom: 20px;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-bottom: 10px;
     min-width: 370px;
 }
 .std-dlg-content-area label, input {
@@ -1050,6 +1058,11 @@ tr.wkv:hover td {
 /**
  * Helper and others 
  */
+
+.icon-separator {
+    height: 20px;
+    border-right: 1px solid var(--border-gray);
+}
 
 .border-box {
     box-sizing: border-box;

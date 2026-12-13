@@ -2,7 +2,7 @@
 
 import { NL, newSimpleId, asDurationString, FileDataReader } from 'core/tools.mjs';
 import { WsoCommonMessage, CommandDef, DataFile } from 'core/data-classes.mjs';
-import { WorkView, AttachmentHandler, ViewDisableOverlay } from 'core/view-classes.mjs';
+import { WorkView, AttachmentHandler, ViewDisableOverlay, DlgMessage } from 'core/view-classes.mjs';
 import { dolem, UIDefaults, onClicked, collectUIElementsFrom } from 'core/uitools.mjs';
 import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
 import { ButtonComp, SimpleCrudComp, IconbarComp, TextareaComp } from 'app/core/uicomponents.mjs';
@@ -65,36 +65,38 @@ export class CommandView extends WorkView {
 	}
 
 	initialize() {
-		super.initialize();
-		this.setTitle(this.commandDef.title);
+		this.state.runInitialization(() => {
+			super.initialize();
 
-		//just demo data
-		this.namedArgs = { help: "-h", testfile: "-file=test-data.json", cdata: '<![CDATA[ {"name":"HelloFunction", "args":["John Doe"]} ]]>' };
+			this.setTitle(this.commandDef.title);
 
-		this.viewMenu
-			.addItem("Clear Output", () => {
-				this.clearOutput(true);
-			}, { separator: "top" })
-			.addItem("Clear View", () => {
-				this.clearAll();
+			//just demo data
+			this.namedArgs = { help: "-h", testfile: "-file=test-data.json", cdata: '<![CDATA[ {"name":"HelloFunction", "args":["John Doe"]} ]]>' };
+
+			this.viewMenu
+				.addItem("Clear Output", () => {
+					this.clearOutput(true);
+				}, { separator: "top" })
+				.addItem("Clear View", () => {
+					this.clearAll();
+				});
+
+			this.createUI();
+
+			this.attachmentHandler = new AttachmentHandler(this.ulAttachments);
+			this.attachmentFileReader = new FileDataReader("text/*, .json, .txt", (dataFile: DataFile) => {
+				this.attachmentHandler.addData(dataFile);
 			});
 
-		this.createUI();
+			this.createWsoConnection();
 
-		this.attachmentHandler = new AttachmentHandler(this.ulAttachments);
-		this.attachmentFileReader = new FileDataReader("text/*, .json, .txt", (dataFile: DataFile) => {
-			this.attachmentHandler.addData(dataFile);
+			//extend the view with feature specifics
+			this.viewExtender?.invoke((retVal: unknown) =>
+				(retVal as ExtenderFunction<CommandView>)(this)
+			);
+
+			this.setVisible(true);
 		});
-
-		this.createWsoConnection();
-
-		//extend the view with feature specifics
-		this.viewExtender?.invoke((retVal: unknown) =>
-			(retVal as ExtenderFunction<CommandView>)(this)
-		);
-
-		this.isInitialized = true;
-		this.setVisible(true);
 	}
 
 	/** START UI *****************************************************************/
@@ -107,7 +109,7 @@ export class CommandView extends WorkView {
 		const argsTitle = (this.commandDef.options.args ? "Command arguments: -h for help" : "<no args>") + "\nStructured text like e.g. JSON must be wrapped in a <![CDATA[ structured text ]]> tag.";
 		const argsPlaceholder = this.commandDef.options.args ? " -h + Enter for help" : "<no args>";
 
-		dolem(workarea).style({ "gap": "10px" }).addHtml(`
+		dolem(workarea).style("gap: 10px;").addHtml(`
 			<span data-elem="controlPanel" class="${cls.wkv_colcomp()}" style="position: relative; gap: 10px;">
 				<button-comp data-elem="pbRun" iconname="${Icons.run()}" text="${this.commandName}" title="Run command">  
 					<label>Command:</label>
@@ -256,9 +258,7 @@ export class CommandView extends WorkView {
 				return lastValue;
 			};
 			if (ask) {
-				WbApp.confirm({
-					message: `<b>Delete output</b><br>Do you want to delete the current output?`
-				}, (val) => {
+				WbApp.confirm(new DlgMessage(`<b>Delete output</b><br>Do you want to delete the current output?`), (val) => {
 					if (val) { return clear(); }
 				});
 			} else {
@@ -273,9 +273,7 @@ export class CommandView extends WorkView {
 	clearAttachments(ask = false) {
 		if (this.attachmentHandler.hasData()) {
 			if (ask) {
-				WbApp.confirm({
-					message: `<b>Remove all attachments</b><br>Do you want to remove all current attachments?`
-				}, (val) => {
+				WbApp.confirm(new DlgMessage(`<b>Remove all attachments</b><br>Do you want to remove all current attachments?`), (val) => {
 					if (val) { this.attachmentHandler.removeAllData(); }
 				});
 			} else {
@@ -358,9 +356,7 @@ export class CommandView extends WorkView {
 		const key = this.argsComp.getValue();
 
 		if (this.namedArgs[key]) {
-			WbApp.confirm({
-				message: `<b>Delete entry</b><br>Do you want to delete named arg <b>[${key}]</b> ?`
-			}, (val) => {
+			WbApp.confirm(new DlgMessage(`<b>Delete entry</b><br>Do you want to delete named arg <b>[${key}]</b> ?`), (val) => {
 				if (val) {
 					delete this.namedArgs[key];
 					this.argsComp.removeItem(key);

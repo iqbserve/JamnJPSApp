@@ -13,19 +13,19 @@ export function newUId(prefix?: string): string {
 /**
  */
 export function setVisibility(elem: HTMLElement, flag: boolean): HTMLElement {
-	elem.style["visibility"] = flag ? "visible" : "hidden";
-	return elem;
+    elem.style["visibility"] = flag ? "visible" : "hidden";
+    return elem;
 }
 
 /**
  */
 export function setDisplay(elem: HTMLElement, flag: boolean | string): HTMLElement {
-	if (typeof flag == "boolean") {
-		elem.style["display"] = flag ? "block" : "none";
-	} else if (typeof flag == "string") {
-		elem.style["display"] = flag;
-	}
-	return elem;
+    if (typeof flag == "boolean") {
+        elem.style["display"] = flag ? "block" : "none";
+    } else if (typeof flag == "string") {
+        elem.style["display"] = flag;
+    }
+    return elem;
 }
 
 /**
@@ -123,6 +123,8 @@ class UIDefaultsData {
         splitter: (clazz?: string) => this.#concat("splitter", clazz),
         hsplit: (clazz?: string) => this.#concat("hsplit", clazz),
         progress_showWorking: (clazz?: string) => this.#concat("progress-showWorking", clazz),
+        icon_separator: (clazz?: string) => this.#concat("icon-separator", clazz),
+        icon_disabled: (clazz?: string) => this.#concat("icon-disabled", clazz),
 
         wkv_compset: (clazz?: string) => this.#concat("wkv-compset", clazz),
         wkv_compset_border: (clazz?: string) => this.#concat("wkv-compset-border", clazz),
@@ -139,8 +141,8 @@ export const UIDefaults = new UIDefaultsData();
 /**
  */
 export const KEY = Object.freeze({
-    enter: 13, isEnter: (evt: KeyboardEvent) => evt.keyCode == KEY.enter,
-    escape: 27, isEscape: (evt: KeyboardEvent) => evt.keyCode == KEY.escape
+    enter: "Enter", isEnter: (evt: KeyboardEvent) => evt.key === KEY.enter,
+    escape: "Escape", isEscape: (evt: KeyboardEvent) => evt.key === KEY.escape
 });
 
 /**
@@ -196,21 +198,40 @@ class ElementWrapper {
     }
 
     class(...clazz: string[]) {
+        if (clazz.length === 1 && clazz[0].includes(" ")) {
+            clazz = clazz[0].split(/\s+/).filter(Boolean);
+        }
         this.elem.classList.add(...clazz);
         return this;
     }
 
-    style(styles: Record<string, string>) {
-        for (const key in styles) {
-            this.elem.style.setProperty(key, styles[key]);
+    style(styles: Record<string, string> | string) {
+
+        if (typeof styles === "string") {
+            this.elem.style.cssText += ";" + styles;
+        } else {
+            for (const [key, value] of Object.entries(styles)) {
+                const hasPrio = /\s*!important\s*$/i.test(value);
+
+                this.elem.style.setProperty(
+                    key,
+                    hasPrio ? value.replace(/\s*!important\s*$/i, "") : value,
+                    hasPrio ? "important" : ""
+                );
+            }
         }
         return this;
     }
 
-    attrib(attributes: Record<string, string>) {
+    attribs(attributes: Record<string, string>) {
         for (const key in attributes) {
             this.elem.setAttribute(key, attributes[key]);
         }
+        return this;
+    }
+
+    attrib(key:string, value:string) {
+        this.elem.setAttribute(key, value);
         return this;
     }
 
@@ -236,7 +257,7 @@ class ElementWrapper {
         return this;
     }
 
-    add(newElem: string | HTMLElement, cb?:(newElem: ElementWrapper) => void) {
+    add(newElem: string | HTMLElement, cb?: (newElem: ElementWrapper) => void) {
         let element: HTMLElement;
         if (typeof newElem === "string") {
             element = document.createElement(newElem);
@@ -247,7 +268,7 @@ class ElementWrapper {
         this.elem.append(element);
         return this;
     }
-
+    
     onClicked(cb: (evt: Event | null) => void) {
         onClicked(this.elem, cb);
         return this;
@@ -258,7 +279,7 @@ class ElementWrapper {
  */
 export function dolem(elem: HTMLElement) {
     return new ElementWrapper(elem)
-}   
+}
 
 /**
  */

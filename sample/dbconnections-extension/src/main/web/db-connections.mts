@@ -1,6 +1,6 @@
 /* Authored by iqbserve.de */
 import { Logger } from 'core/logging.mjs';
-import { WorkView, DataBinding } from 'core/view-classes.mjs';
+import { WorkView, DataBinding, DlgMessage } from 'core/view-classes.mjs';
 import * as Webapi from 'app/core/webapi.mjs';
 import * as Icons from 'core/icons.mjs';
 import { Links } from 'config/wbapp-properties.mjs';
@@ -48,13 +48,14 @@ class DbConnectionsView extends WorkView {
     }
 
     initialize() {
-        super.initialize();
-        this.setTitle("Database Connections");
-        this.getConnections(() => {
-            this.extendViewMenu();
-            this.createUI();
-            this.setVisible(true);
-            this.isInitialized = true;
+        this.state.runInitialization(() => {
+            super.initialize();
+            this.setTitle("Database Connections");
+            this.getConnections(() => {
+                this.extendViewMenu();
+                this.createUI();
+                this.setVisible(true);
+            });
         });
     }
 
@@ -64,7 +65,7 @@ class DbConnectionsView extends WorkView {
         const workarea = this.viewWorkarea;
         const cls = UIDefaults.classes;
 
-        dolem(workarea).style({ "gap": "10px" }).addHtml(`
+        dolem(workarea).style("gap: 10px;").addHtml(`
             <h2 style="font-weight: normal; user-select: none;">Define and edit database connection properties</h2>
             <simple-crud-comp data-elem="dbComp"></simple-crud-comp>
 
@@ -121,7 +122,7 @@ class DbConnectionsView extends WorkView {
             .setLabelText("Name:").displayLabel(true)
             .setPlaceholder("db connection name")
             .configure((comp, label, field, bar) => {
-                dolem(field).style({ "width": "250px" });
+                dolem(field).style("width: 250px;");
             })
             .setSelectionChangedAction(() => {
                 this.writeDataToView();
@@ -160,7 +161,7 @@ class DbConnectionsView extends WorkView {
         };
 
         const sidePanelContent = document.createElement("div");
-        dolem(sidePanelContent).style({ "padding": "20px" }).addHtml(`
+        dolem(sidePanelContent).style("padding: 20px;").addHtml(`
             <span style="display: flex; align-items: center;">
                 <i class="${Icons.infoc('class')}" style="font-size: 22px; color: var(--info-light-green);"></i>
                 <h3 style="margin-left: 20px; font-weight: normal; user-select: none;">DB Connections View</h3>
@@ -296,9 +297,7 @@ class DbConnectionsView extends WorkView {
     deleteConnection() {
         const dbCon = this.getCurrentConnection();
         if (dbCon) {
-            WbApp.confirm({
-                message: `<b>Delete DB Connection</b><br>Do you want to delete <b>[${dbCon.name}]</b> connection?`
-            }, (val) => {
+            WbApp.confirm(new DlgMessage(`<b>Delete DB Connection</b><br>Do you want to delete <b>[${dbCon.name}]</b> connection?`), (val) => {
                 if (val) {
                     const request = JSON.stringify({ connections: [dbCon] });
                     Webapi.doPOST<{ status: string }>(Webapi.service_delete_dbconnections, request).then((response) => {
@@ -343,7 +342,7 @@ class DbConnectionsView extends WorkView {
         const okProps = { color: "green", resize: "none", width: "80px", height: ctrl.style.getPropertyValue("min-height") };
         if (status === false) { // NOSONAR
             ctrl.value = "FAILURE - " + text + "\n\n" + new Error("Connection test failed").stack;
-            dolem(ctrl).style({ color: "red", resize: "auto", width: "550px" });
+            dolem(ctrl).style("color: red; resize: auto; width: 550px;");
         }
         else if (status === true) { // NOSONAR
             ctrl.value = "Success";

@@ -115,12 +115,13 @@ export const caretdown = newIconConstant("caretdown", ["bi-caret-down", ""]);
 export const caretup = newIconConstant("caretup", ["bi-caret-up", ""]);
 export const clipboardAdd = newIconConstant("clipboardAdd", ["bi-clipboard-plus", ""]);
 export const close = newIconConstant("close", ["bi-x-lg", ""]);
-
 export const collapse = newIconConstant("collapse", ["bi-chevron-bar-contract", "bi-chevron-bar-expand"]);
+export const command = newIconConstant("command", ["bi-command", ""]);
+
+export const broadcast = newIconConstant("broadcast", ["bi-broadcast", ""]);
 export const dlgmin = newIconConstant("dlgmin", ["bi-dash-lg", "bi-dash-lg"]);
 export const hchevron = newIconConstant("hchevron", ["bi-chevron-up", "bi-chevron-down"]);
 
-export const command = newIconConstant("command", ["bi-command", ""]);
 export const dashCollapse = newIconConstant("dashCollapse", ["bi-dash-square", ""]);
 export const dotmenu = newIconConstant("dotmenu", ["bi-three-dots-vertical", ""]);
 export const eraser = newIconConstant("eraser", ["bi-eraser", ""]);

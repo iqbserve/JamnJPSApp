@@ -3,11 +3,19 @@
 import { Logger } from 'core/logging.mjs';
 import { WsoCommonMessage } from 'core/data-classes.mjs';
 import { WorkbenchInterface as WbApp } from 'app/workbench.mjs';
+import { Notification } from 'core/notification.mjs';
 
 /* Types */
 import type { SimpleProperties } from 'types/commons';
+import { DlgMessage } from './view-classes.mjs';
 
 export type WsoMessageListener = (wsoMsg: WsoCommonMessage) => void;
+
+export class WsoConnectionNtf extends Notification  {
+    isConnected(){
+        return this.value === true;
+    }
+}
 
 /**
  * A simple WebSocket implementation.
@@ -39,6 +47,7 @@ export class WebSocketConnection {
             // Event listener 
             this.#socket.onopen = () => {
                 Logger.info("WebSocket connection [opened]");
+                WbApp.publish(new WsoConnectionNtf(true));
             };
 
             this.#socket.onmessage = (event: MessageEvent) => {
@@ -48,11 +57,13 @@ export class WebSocketConnection {
             this.#socket.onclose = () => {
                 this.#socket = null;
                 Logger.info("WebSocket connection [closed]");
+                WbApp.publish(new WsoConnectionNtf(false));
             };
 
             this.#socket.onerror = (event: Event) => {
                 this.#socket = null;
                 Logger.error("WebSocket connection error");
+                WbApp.publish(new WsoConnectionNtf(false));
                 this.#onMessage(event);
             };
         }
@@ -78,8 +89,9 @@ export class WebSocketConnection {
                 return true;
             } else {
                 Logger.warn("WebSocket NOT connected");
-                WbApp.confirm({ message: "The Server Connection was closed.<br>Would you like to try a reconnect?" },
-                    (value) => value ? this.connect() : null);
+                WbApp.confirm(new DlgMessage("The Server Connection was closed.<br>Would you like to try a reconnect?"),
+                    (value) => value ? this.connect() : null
+                );
             }
         } else {
             throw new TypeError("WsoCommonMessage type expected");

@@ -2,7 +2,7 @@
 
 import { Logger } from 'core/logging.mjs';
 import { NL, newSimpleId, FileDataReader, BackendServerUrl, OriginServerUrl } from 'core/tools.mjs';
-import { WorkView, ViewDialog, SplitBarHandler, AttachmentHandler } from 'core/view-classes.mjs';
+import { WorkView, ViewDialog, SplitBarHandler, AttachmentHandler, DlgMessage } from 'core/view-classes.mjs';
 import * as Webapi from 'app/core/webapi.mjs';
 import * as Icons from 'core/icons.mjs';
 
@@ -86,33 +86,35 @@ class PlaygroundView extends WorkView {
 	}
 
 	initialize() {
-		super.initialize();
-		this.setTitle("");
+		this.state.runInitialization(() => {
+			super.initialize();
 
-		this.refId = newSimpleId();
-		PlainJSContext.refId = this.refId;
+			this.setTitle("");
 
-		this.viewMenu.addItem("Open as Standalone window", () => {
-			const url = OriginServerUrl(`/workbench.html?config=playground`);
-			window.open(url, "jamn-workbench", "resizable=yes");
-		}, { separator: "top" });
+			this.refId = newSimpleId();
+			PlainJSContext.refId = this.refId;
 
-		this.createUI();
+			this.viewMenu.addItem("Open as Standalone window", () => {
+				const url = OriginServerUrl(`/workbench.html?config=playground`);
+				window.open(url, "jamn-workbench", "resizable=yes");
+			}, { separator: "top" });
 
-		this.attachmentHandler = new AttachmentHandler(this.ulAttachments);
-		this.attachmentFileReader = new FileDataReader("text/*, .json, .txt", (dataFile: DataFile) => {
-			this.attachmentHandler.addData(dataFile);
+			this.createUI();
+
+			this.attachmentHandler = new AttachmentHandler(this.ulAttachments);
+			this.attachmentFileReader = new FileDataReader("text/*, .json, .txt", (dataFile: DataFile) => {
+				this.attachmentHandler.addData(dataFile);
+			});
+
+			this.scriptFileReader = new FileDataReader(".js, .mjs", (dataFile: DataFile) => {
+				this.setScript(dataFile);
+			});
+
+			this.setVisible(true);
+
+			this.previewDialog = new PreviewDialog(this.viewElement);
+			this.previewDialog.listener.push((dlg: ViewDialog) => { this.onPreview(dlg) });
 		});
-
-		this.scriptFileReader = new FileDataReader(".js, .mjs", (dataFile: DataFile) => {
-			this.setScript(dataFile);
-		});
-
-		this.isInitialized = true;
-		this.setVisible(true);
-
-		this.previewDialog = new PreviewDialog(this.viewElement);
-		this.previewDialog.listener.push((dlg: ViewDialog) => { this.onPreview(dlg) });
 	}
 
 	setTitle(titleInfo: string) {
@@ -130,11 +132,11 @@ class PlaygroundView extends WorkView {
 		const lb_style = "min-width: 80px; max-width: 80px; width: 80px;";
 		const modeGroup = "js-mode-group";
 
-		dolem(workarea).style({ "flex-direction": "column", "gap": "10px" }).addHtml(`
+		dolem(workarea).style("flex-direction: column; gap: 10px;").addHtml(`
 			<span class="${cls.wkv_rowcomp()}">
 				<labeltext class="${cls.wkv_label_ctrl()}" style="${lb_style}">Options:</labeltext>
 				<radio-button-comp data-elem="rbSnippetMode" label="Snippet mode" group="${modeGroup}"></radio-button-comp>
-				<span style="height: 20px; padding-left: 10px; margin-right: 10px; border-right: 1px solid var(--border-gray);"></span>
+				<span class="icon-separator" style="padding-left: 10px; margin-right: 10px;"></span>
 				<radio-button-comp data-elem="rbModuleMode" label="Module mode" group="${modeGroup}"></radio-button-comp>
 				<check-box-comp data-elem="cbKeep" label="Debug keep"></check-box-comp>
 			</span>
@@ -151,7 +153,7 @@ class PlaygroundView extends WorkView {
 					<a-icon iconname="${Icons.filetypeJS()}" title="Open/load a local JavaScript File (*.js, *.mjs) ..." style="font-size: 24px; margin-right: 10px;"></a-icon>
 					<a-icon iconname="${Icons.save()}" title="Save current editor code to file ..."></a-icon>
 					<a-icon iconname="${Icons.clipboardAdd()}" title="Copy code to clipboard"></a-icon>
-					<span style="height: 20px; padding-left: 10px; margin-right: 10px; border-right: 1px solid var(--border-gray);"></span>
+					<span class="icon-separator" style="padding-left: 10px; margin-right: 10px;"></span>
 					<a-icon iconname="${Icons.pencilNew()}" title="New script - Clear/Delete entire editor content"></a-icon>
 				</iconbar-comp>
 			</span>
@@ -349,13 +351,11 @@ class PlaygroundView extends WorkView {
 
 	/** END UI *****************************************************************/
 
-	toggleCollapsed() {
-		if (super.toggleCollapsed()) {
-			if (this.previewDialog.isOpen()) {
-				this.previewDialog.close();
-			}
+	toggleCollapsed(flag?: boolean): void {
+		super.toggleCollapsed(flag);
+		if (this.state.isCollapsed && this.previewDialog.isOpen()) {
+			this.previewDialog.close();
 		}
-		return this.state.isCollapsed;
 	}
 
 	togglePreview() {
@@ -526,9 +526,12 @@ class PlaygroundView extends WorkView {
 	/**
 	 */
 	askForCodeClearing() {
-		WbApp.confirm({
-			message: "<b>Create a new script</b><br>Do you want to delete/replace the entire editor content? <br>This can NOT be undone. <br><br>This action ONLY applies to the editor content."
-		}, (yes) => yes ? this.clearCode() : null);
+		WbApp.confirm(new DlgMessage(`
+			<b>Create a new script</b><br>
+			Do you want to delete and replace the entire editor content? <br>
+			This can NOT be undone. <br>
+			Replacement applies ONLY to the editor content.`), (yes) => yes ? this.clearCode() : null
+		);
 	}
 
 	/**
@@ -642,23 +645,22 @@ class PreviewDialog extends ViewDialog {
 	}
 
 	initialize() {
-		this.createDialogElement();
-		this.createDefaultContentContainer();
+		this.state.runInitialization(() => {
+			this.createDialogElement();
+			this.createDefaultContentContainer();
 
-		this.setTitle("UI Preview");
-		this.closeIcon.title = "Hide Preview";
+			this.setTitle("UI Preview");
+			this.closeIcon.title = "Hide Preview";
 
-		dolem(this.dialog()).style({ "min-width": "200px", "min-height": "100px", width: "500px", height: "350px" });
+			dolem(this.dialog()).style("max-height: 99%; min-width: 200px; min-height: 100px; width: 500px; height: 350px;");
 
-		dolem(this.iconbar).style({ display: "" })
-			.add("a-icon", (icon) => {
-				icon.class("dlg-header-action-icon").attrib({ iconname: Icons.trash(), title: "Clear Preview" });
+			dolem(this.iconbar).add("a-icon", (icon) => {
+				icon.class("dlg-header-action-icon").attribs({ iconname: Icons.trash(), title: "Clear Preview" });
 			});
 
-		this.initDragging();
-		this.initResizing();
-
-		this.isInitialized = true;
+			this.initDragging();
+			this.initResizing();
+		});
 	}
 
 }

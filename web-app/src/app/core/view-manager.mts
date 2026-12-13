@@ -1,10 +1,18 @@
 /* Authored by iqbserve.de */
 
-import { WorkView, StandardDialog } from 'core/view-classes.mjs';
-import { DialogMessage } from 'types/commons';
+import { WorkView, StandardDialog, ViewClosedNtf, ViewOpenedNtf } from 'core/view-classes.mjs';
+import { DlgMessage } from "./view-classes.mjs";
 
-/* Types */
-type ViewEntry = { view: WorkView, cart: HTMLElement | null }
+import { WorkbenchInterface } from 'app/workbench.mjs';
+
+class ViewEntry {
+	view: WorkView;
+	cart: HTMLElement | null = null;
+
+	constructor(view: WorkView) {
+		this.view = view;
+	}
+}
 
 /**
  * <pre>
@@ -17,12 +25,14 @@ export class WorkbenchViewManager {
 	#registeredViews: Record<string, ViewEntry>;
 
 	#standardDlg: StandardDialog;
+	#wbApp: typeof WorkbenchInterface;
 
-	constructor(workareaElem: HTMLElement) {
+	constructor(workareaElem: HTMLElement, wbApp : typeof WorkbenchInterface) {
 		this.#workarea = workareaElem;
 		this.#registeredViews = {};
 
 		this.#standardDlg = new StandardDialog(document.getElementsByTagName("main")[0]);
+		this.#wbApp = wbApp;
 	}
 
 	openView(view: WorkView) {
@@ -47,6 +57,7 @@ export class WorkbenchViewManager {
 		if (viewEntry.view.close()) {
 			// then this viewmanager does the visual close
 			this.#setViewCartVisible(viewEntry.cart, false);
+			this.#wbApp.publish(new ViewClosedNtf());
 		}
 	}
 
@@ -55,15 +66,15 @@ export class WorkbenchViewManager {
 		if (viewEntry) {
 			cb(viewEntry);
 		} else {
-			viewEntry = { view: view, cart: null };
+			viewEntry = new ViewEntry(view);
 			this.#registeredViews[view.getViewId()] = viewEntry;
-			if (Object.hasOwn(view, "viewManager") && !view.viewManager) {
-				view.viewManager = this;
-			}
+			view.setViewManager(this);
 
+			//the point where the view element is created and added to the dom 
 			view.getViewElement((element) => {
 				const viewCart = this.#createViewCartridge(view.getViewId(), element);
 				this.#workarea.prepend(viewCart);
+				//invoke initialization after view is added to the dom
 				view.initialize();
 				cb(viewEntry);
 			});
@@ -71,11 +82,15 @@ export class WorkbenchViewManager {
 	}
 
 	#openViewImpl(viewEntry: ViewEntry) {
-		this.#closeAllCloseableViews();
+		this.#closeAllCloseableViews(viewEntry);
+		const wasOpen = viewEntry.view.state.isOpen;
 		viewEntry.view.open();
 		this.moveView(viewEntry.view, "1");
 		this.#setViewCartVisible(viewEntry.cart, true);
 		this.#scrollToTop();
+		if (!wasOpen) {
+			this.#wbApp.publish(new ViewOpenedNtf());
+		}
 	}
 
 	//the container dom element used by the view manager
@@ -99,10 +114,10 @@ export class WorkbenchViewManager {
 		}
 	}
 
-	#closeAllCloseableViews() {
+	#closeAllCloseableViews(viewEntryToOpen: ViewEntry) {
 		for (const key in this.#registeredViews) {
 			const viewEntry = this.#registeredViews[key];
-			if (viewEntry.cart) {
+			if (viewEntry.cart && viewEntry !== viewEntryToOpen) {
 				this.closeView(viewEntry.view);
 			}
 		}
@@ -136,6 +151,19 @@ export class WorkbenchViewManager {
 			this.#workarea.insertBefore(children[0], null);
 			this.#scrollToTop();
 		}
+	}
+
+	//TODO
+	hasCollapseableViews() : boolean {
+		const children = this.#getVisibleChildren();
+		for (const child of children) {
+			const id = child.firstElementChild?.id as string;
+			const viewEntry = this.#registeredViews[id];
+			if(viewEntry && !viewEntry.view.state.isCollapsed){
+				return true;
+			}
+		}
+		return false;
 	}
 
 	moveView(view: WorkView, position: string) {
@@ -172,11 +200,11 @@ export class WorkbenchViewManager {
 		}
 	}
 
-	promptUserInput(msg: DialogMessage, cb: (value: string) => void) {
+	promptUserInput(msg: DlgMessage, cb: (value: string) => void) {
 		this.#standardDlg.openInput(msg, cb);
 	}
 
-	promptConfirmation(msg: DialogMessage, cb: (value: boolean) => void) {
+	promptConfirmation(msg: DlgMessage, cb: (value: boolean) => void) {
 		this.#standardDlg.openConfirmation(msg, cb);
 	}
 }

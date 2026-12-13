@@ -1,39 +1,62 @@
 /* Authored by iqbserve.de */
 
-/* Types */
-export type NotificationListener = (msg: Notification) => void;
+import { Class } from "types/commons";
 
-/**
- */
+export type NotificationListener<T extends Notification = Notification> = (msg: T) => void;
+
+
+class ListenerCartridge<T extends Notification> {
+
+    types: Class<T> | Class<T>[];
+    cb: NotificationListener<T>;
+
+    constructor(types: Class<T> | Class<T>[], cb: NotificationListener<T>) {
+        this.types = types;
+        this.cb = cb;
+    }
+
+    isConsumerFor(msg: Notification): boolean {
+        const types = Array.isArray(this.types) ? this.types : [this.types];
+        return types.some(type => msg instanceof type);
+    }
+
+    notify(msg: Notification) {
+        if (this.isConsumerFor(msg)) {
+            this.cb(msg as T);
+        }
+    }
+}
+
+
 export class NotificationHandler {
 
-    #listeners = new Set<NotificationListener>();
+    readonly #listeners = new Set<ListenerCartridge<any>>();
 
-    constructor() {
+    subscribe<T extends Notification>( types: Class<T> | Class<T>[], cb: NotificationListener<T>) {
+        const cart = new ListenerCartridge<T>(types, cb);
+        this.#listeners.add(cart);
+        return () => this.unsubscribe(cb);
     }
 
-    subscribe(cb: NotificationListener) {
-        this.#listeners.add(cb);
-        return () => this.#listeners.delete(cb);
-    }
-
-    unsubscribe(cb: NotificationListener) {
-        this.#listeners.delete(cb);
+    unsubscribe<T extends Notification>(cb: NotificationListener<T>) {
+        const cart = [...this.#listeners].find(item => item.cb === cb);
+        if (cart) {
+            this.#listeners.delete(cart);
+        }
     }
 
     publish(msg: Notification) {
-        this.#listeners.forEach(cb => cb(msg));
+        this.#listeners.forEach(cart => cart.notify(msg));
     }
 }
+
 
 /**
  */
 export class Notification {
-    type: string;
     value: unknown;
 
-    constructor(type: string, value: unknown) {
-        this.type = type;
+    constructor(value: unknown) {
         this.value = value;
     }
 }
