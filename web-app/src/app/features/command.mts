@@ -9,7 +9,7 @@ import { ButtonComp, SimpleCrudComp, IconbarComp, TextareaComp } from 'app/core/
 import * as Icons from 'core/icons.mjs';
 
 /* Types */
-import type { DynamicFunction, ExtenderFunction, FncArgs } from 'types/commons';
+import type { DynamicFunction, ExtenderFunction } from 'types/commons';
 
 /**
  * A general View class for server side commands.
@@ -404,7 +404,7 @@ export class CommandView extends WorkView {
 //the view will get specified by the id and a CommandDef data object
 const instances = new Map<string, CommandView>();
 
-export function getView(args: FncArgs): CommandView {
+export function getView(args: unknown[]): CommandView {
 	const id: string = args[0] as string;
 	const def: CommandDef = args[1] as CommandDef;
 	if (instances.has(id)) {

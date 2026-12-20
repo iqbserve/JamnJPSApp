@@ -5,11 +5,35 @@ import { WorkView } from 'core/view-classes.mjs';
 import { typeUtil } from 'core/tools.mjs';
 import { WorkbenchViewManager } from 'core/view-manager.mjs';
 import { WbProperties } from 'config/wbapp-properties.mjs';
+import { NavItemDef, WbAppConfig } from 'config/wbapp-config.mjs';
 
 /* Types */
 import type { DynamicFunction } from 'types/commons';
-import type { ExtensionSBarItemDef } from 'types/commons';
-import { SBarItemDef, WbAppConfig } from 'config/wbapp-config.mjs';
+
+
+export class FeatureConfig {
+    name: string;
+    function!: DynamicFunction;
+    sidebarItemDef: NavItemDef | undefined;
+
+    constructor(name: string) {
+        this.name = name;
+    }
+
+    setFunction(func: DynamicFunction) {
+        this.function = func;
+        return this;
+    }
+    setSidebarItem(itemDef: NavItemDef) {
+        if (itemDef instanceof NavItemDef) {
+            this.sidebarItemDef = itemDef;
+        } else {
+            this.sidebarItemDef = NavItemDef.newFrom(itemDef);
+        }
+        this.sidebarItemDef.feature = this.name;
+        return this;
+    }
+}
 
 /**
  * The module holds all features of the app
@@ -17,11 +41,7 @@ import { SBarItemDef, WbAppConfig } from 'config/wbapp-config.mjs';
  */
 
 // feature registry object
-const applicationFeatures: Record<string, DynamicFunction> = {};
-
-// extension sidebar item definitions
-// to add extensions to the sidebar
-const extensionSidebarItems: ExtensionSBarItemDef[] = [];
+const applicationFeatures: Record<string, FeatureConfig> = {};
 
 /**
  * <pre>
@@ -43,16 +63,17 @@ export function initExtensionFeatures(config: WbAppConfig, cb: () => void) {
 /**
  * Feature registration/definition function
  */
-export function addFeature(name: string, feature: DynamicFunction, sideBarItemDef?: ExtensionSBarItemDef) {
+export function addFeature(name: string, featureFunc?: DynamicFunction) {
     if (applicationFeatures[name]) {
         throw new Error(`Feature [${name}] already exists`);
-    } else {
-        applicationFeatures[name] = feature;
     }
-    if (sideBarItemDef) {
-        sideBarItemDef.feature = name;
-        extensionSidebarItems.push(sideBarItemDef);
+    const featureConfig = new FeatureConfig(name);
+    if (featureFunc) {
+        featureConfig.setFunction(featureFunc);
     }
+    applicationFeatures[name] = featureConfig;
+
+    return featureConfig;
 }
 
 /**
@@ -60,7 +81,7 @@ export function addFeature(name: string, feature: DynamicFunction, sideBarItemDe
  */
 export function callFeature(name: string, viewManager: WorkbenchViewManager) {
     if (applicationFeatures[name]) {
-        const feature = applicationFeatures[name];
+        const feature = applicationFeatures[name].function;
         feature.invoke((retValArg: unknown) => {
             if (retValArg instanceof WorkView) {
                 viewManager.openView(retValArg);
@@ -79,29 +100,29 @@ export function callFeature(name: string, viewManager: WorkbenchViewManager) {
  * Applies the extension features to the app configuration.
  */
 function applyExtensionFeatures(appConfig: WbAppConfig) {
-    const featureIncludeFilter = new RegExp(WbProperties.getFeatureIncludeFilter());
-    const featureExcludeFilter = new RegExp(WbProperties.getFeatureExcludeFilter());
+    const includeFilter = new RegExp(WbProperties.getFeatureIncludeFilter());
+    const excludeFilter = new RegExp(WbProperties.getFeatureExcludeFilter());
 
-    extensionSidebarItems.forEach((extItemDef) => {
-        const topic = appConfig.getTopicList().find((topic) => topic.text === extItemDef.topic);
-        //cast to config type
-        const itemDef = { text: extItemDef.item, feature: extItemDef.feature } as SBarItemDef;
-        const featureName = extItemDef.feature ? extItemDef.feature : "";
-        if (featureIncludeFilter.test(featureName)
-            && !featureExcludeFilter.test(featureName)) {
-            if (topic) {
-                topic.items.push(itemDef);
-            } else {
-                //create a new topic entry if it does not exist
-                let sbarTopic = {
-                    text: extItemDef.topic,
-                    icon: extItemDef.icon || appConfig.getTopicIcon(extItemDef.topic),
-                    items: [itemDef]
-                };
-                appConfig.getTopicList().push(sbarTopic);
+    for (const featureName in applicationFeatures) {
+        const config = applicationFeatures[featureName];
+        
+        if (config.sidebarItemDef) {
+            const itemDef = config.sidebarItemDef;
+            let topicDef = appConfig.getTopicList().find((def) => def.topic === itemDef.topic);
+
+            if (includeFilter.test(itemDef.feature) && !excludeFilter.test(itemDef.feature)) {
+                if (topicDef) {
+                    topicDef.items.push(itemDef);
+                } else {
+                    topicDef = new NavItemDef();
+                    topicDef.topic = itemDef.topic;
+                    topicDef.icon = itemDef.icon || appConfig.getTopicIcon(itemDef.topic);
+                    topicDef.items.push(itemDef);
+                    appConfig.getTopicList().push(topicDef);
+                }
             }
         }
-    });
+    }
 }
 
 

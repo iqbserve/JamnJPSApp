@@ -4,6 +4,7 @@ import { moveArrayElement } from 'core/tools.mjs';
 import { LazyFunction } from 'core/tools.mjs';
 import { addFeature } from 'app/wb-features.mjs';
 import { CommandDef } from 'core/data-classes.mjs';
+import { NavItemDef } from 'config/wbapp-config.mjs';
 
 /**
  * <pre>

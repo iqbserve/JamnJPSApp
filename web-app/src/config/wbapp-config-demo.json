@@ -4,37 +4,37 @@
 	},
 	"topicList": [
 		{
-			"text": "System",
+			"topic": "System",
 			"items": [
 				{
-					"text": "Infos",
+					"item": "Infos",
 					"feature": "systemInfos"
 				},
 				{
-					"text": "Login",
+					"item": "Login",
 					"id": "sidebar-item-login",
 					"feature": "systemLogin"
 				}
 			]
 		},
 		{
-			"text": "Tools",
+			"topic": "Tools",
 			"items": [
 				{
-					"text": "JS Playground",
+					"item": "JS Playground",
 					"feature": "toolsJSPlayground"
 				}
 			]
 		},
 		{
-			"text": "Server Commands",
+			"topic": "Server Commands",
 			"items": [
 			]
 		}
 	],
 	"workpanelItems": [
 		{
-			"text": "Login",
+			"item": "Login",
 			"id": "sidebar-icon-login",
 			"icon": "login",
 			"feature": "systemLogin"

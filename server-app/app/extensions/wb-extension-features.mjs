@@ -5,6 +5,7 @@ import { moveArrayElement } from 'core/tools.mjs';
 import { LazyFunction } from 'core/tools.mjs';
 import { addFeature } from 'app/wb-features.mjs';
 import { CommandDef } from 'core/data-classes.mjs';
+import { NavItemDef } from 'config/wbapp-config.mjs';
 
 /**
  * <pre>
@@ -18,7 +19,7 @@ export function doCustomization(config) {
 
     let topic = null;
     let item = null;
-    if (topic = topics.find(topic => topic.text == "Server Commands")) {
+    if (topic = topics.find(def => def.topic == "Server Commands")) {
         if (item = topic.items.find(item => item.feature == "cmdSampleBuildProject")) {
             moveArrayElement(item, topic.items.length, topic.items);
         }

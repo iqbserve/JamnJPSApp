@@ -6,10 +6,10 @@
 	},
 	"topicList": [
 		{
-			"text": "Tools",
+			"topic": "Tools",
 			"items": [
 				{
-					"text": "JS Playground",
+					"item": "JS Playground",
 					"feature": "toolsJSPlayground"
 				}
 			]
@@ -17,7 +17,7 @@
 	],
 	"workpanelItems": [
 		{
-			"text": "Login",
+			"item": "Login",
 			"id": "sidebar-icon-login",
 			"icon": "login",
 			"feature": "systemLogin"

@@ -2,12 +2,12 @@
 
 
 /**
- * JS flat object with string values.
+ * Standard properties object with string values.
  */
 export type SimpleProperties = Record<string, string>;
 
 /**
- * proof of concep
+ * Properties object with json type values
  */
 export type ExtendedProperties = Record<string, string | number | boolean>;
 
@@ -27,9 +27,14 @@ export type Class<T = any> = new (...args: any[]) => T;
 export type ESModule = Record<"default", unknown>;
 
 /**
- * Function arguments.
+ * A minimal user profile type abstraction.
  */
-export type FncArgs = Record<number, unknown>;
+export interface UserProfile {
+    username: string;
+    email?: string;
+    firstName?: string;
+    lastName?: string;
+}
 
 /**
  * <pre>
@@ -43,6 +48,13 @@ export interface DynamicFunction {
 }
 
 /**
+ * Extender functions expect a callback receiving the object to extend.
+ */
+export interface ExtenderFunction<T> {
+    (obj: T): void;
+}
+
+/**
  */
 export interface ValueComp {
     getValue(): string;
@@ -50,33 +62,11 @@ export interface ValueComp {
 }
 
 /**
- * Extender functions expect a callback receiving the object to extend.
- */
-export type ExtenderFunction<T> = (obj: T) => void;
-
-/**
- * User profile.
- */
-export type UserProfile = {
-    username: string;
-    email?: string;
-    firstName?: string;
-    lastName?: string;
-}
-
-/**
- * Sidebar item definition for extensions.
- */
-export type ExtensionSBarItemDef = {
-    topic: string;
-    icon?: string;
-    item: string;
-    feature?: string;
-};
-
-/**
  * Table cell element with custom value property for row/column identification.
  */
 export interface TableCellElement extends HTMLTableCellElement {
     value?: string;
 }
+
+
+

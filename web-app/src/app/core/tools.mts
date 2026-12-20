@@ -5,7 +5,7 @@ import { WbProperties } from 'config/wbapp-properties.mjs';
 import { DataFile } from './data-classes.mjs';
 
 /* Types */
-import type { DynamicFunction, FncArgs } from 'types/commons';
+import type { DynamicFunction } from 'types/commons';
 
 //minimal shape for the still non-standard/experimental File System Access API, not part of lib.dom.d.ts
 type FileSystemWritableStream = { write: (data: string) => Promise<void>; close: () => Promise<void> };
@@ -25,10 +25,10 @@ export const NL = "\n";
 export class LazyFunction implements DynamicFunction {
 	#moduleName = "";
 	#functionName = "";
-	#functionArgs: FncArgs | null = null;
+	#functionArgs: unknown[] | null = null;
 	#returnOnly = false;
 
-	constructor(module: string, fncName: string, fncArgs: FncArgs | null = null) {
+	constructor(module: string, fncName: string, fncArgs: unknown[] | null = null) {
 		this.#moduleName = module;
 		this.#functionName = fncName;
 		this.#functionArgs = fncArgs;

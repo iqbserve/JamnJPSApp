@@ -2,10 +2,25 @@
 
 import type { ExtendedProperties, SimpleProperties } from "types/commons";
 
-/* Types */
-export type SBarItemDef = { text: string, feature: string };
-export type SBarTopicDef = { text: string, icon?: string, items: SBarItemDef[] };
-type workpanelItem = { text: string, icon: string, feature: string };
+/**
+ * General class for navigation item definitions. Used e.g. for building the app sidebar.
+ */
+export class NavItemDef {
+    static newFrom(sourceObj: unknown): NavItemDef {
+        const def = Object.assign(new NavItemDef(), sourceObj);
+        if(def.items && def.items.length > 0) {
+            def.items = def.items.map(item => NavItemDef.newFrom(item));
+        }
+        return def;
+    }
+
+    id: string = "";
+    topic: string = "";
+    icon: string = "";
+    item: string = "";
+    feature: string = "";
+    items: NavItemDef[] = [];
+}
 
 /**
  * A simple config class.
@@ -14,16 +29,20 @@ export class WbAppConfig {
 
     #properties: ExtendedProperties = {};
     #systemInfo: SimpleProperties = {};
-    #topicList: SBarTopicDef[] = [];
-    #workpanelItems: workpanelItem[] = [];
+    #topicList: NavItemDef[] = [];
+    #workpanelItems: NavItemDef[] = [];
     #topicIcons: SimpleProperties = {};
 
     constructor(json: string) {
         const config = JSON.parse(json);
         this.#properties = config.properties;
-        this.#topicList = config.topicList;
-        this.#workpanelItems = config.workpanelItems;
         this.#systemInfo = config.systemInfo;
+        this.#topicList = WbAppConfig.#upcastToNavDef(config.topicList);
+        this.#workpanelItems = WbAppConfig.#upcastToNavDef(config.workpanelItems);
+    }
+
+    static #upcastToNavDef(entryList: NavItemDef[]): NavItemDef[] {
+        return entryList.map(entry => NavItemDef.newFrom(entry));
     }
 
     getProperties() {
@@ -42,19 +61,21 @@ export class WbAppConfig {
         return this.#systemInfo;
     }
 
-    getTopicIcon(topic : string) : string {
+    getTopicIcon(topic: string): string {
         return this.#topicIcons[topic] || "";
     }
 
     setTopicIcon(topic: string, icon: string) {
         this.#topicIcons[topic] = icon;
+        return this;
     }
 
-    buildTopicList() {
-        this.#topicList.forEach(topic => {
-            if (!topic.icon || topic.icon === "") {
-                topic.icon = this.getTopicIcon(topic.text);
+    build() {
+        this.#topicList.forEach(def => {
+            if (!def.icon || def.icon === "") {
+                def.icon = this.getTopicIcon(def.topic);
             }
         });
+        return this;
     }
 }

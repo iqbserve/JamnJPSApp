@@ -2,9 +2,10 @@
 
 import { dolem, DataList, UIDefaults, newUId, createDomElementFrom, queryName, querySelect, onClicked, onKeyup, onInput, toBooleanValue } from 'core/uitools.mjs';
 import * as Icons from 'core/icons.mjs';
+import { NavItemDef } from 'config/wbapp-config.mjs';
 
 /* Types */
-import type { ConfigObject, ValueComp } from 'types/commons';
+import type { ValueComp } from 'types/commons';
 
 /**
  */
@@ -23,7 +24,7 @@ class CompInitializer {
 
     isInitialized() {
         return this.#initialized;
-    }   
+    }
 }
 
 /**
@@ -243,8 +244,8 @@ export class WbStatusline extends HTMLElement {
     addStatusItem(item: HTMLElement) {
         this.statusItembar.appendChild(item);
     }
-    
-    getStatusItem(name: string) : HTMLElement{
+
+    getStatusItem(name: string): HTMLElement {
         return queryName(this, name, false);
     }
 }
@@ -255,8 +256,8 @@ export class WbStatusline extends HTMLElement {
 export class WbSidebar extends HTMLElement {
     static TagName = "wb-sidebar";
 
-    #topicDefs: Array<ConfigObject> = [];
-    #workItemDefs: Array<ConfigObject> = [];
+    #topicDefList: Array<NavItemDef> = [];
+    #workItemDefs: Array<NavItemDef> = [];
     #itemAction: (featureName: string) => void = () => { };
 
     #body!: HTMLElement;
@@ -319,14 +320,14 @@ export class WbSidebar extends HTMLElement {
 
     #createTopicList() {
 
-        this.#topicDefs.forEach((topicDef: ConfigObject) => {
-            const topicElem = this.#newTopic(topicDef.id as string, topicDef);
+        this.#topicDefList.forEach((topicDef: NavItemDef) => {
+            const topicElem = this.#newTopic(topicDef);
             const itemListElem = this.#newTopicList();
             topicElem.append(itemListElem);
             this.#topicList.append(topicElem);
 
-            (topicDef.items as Array<ConfigObject>)?.forEach((itemDef: ConfigObject) => {
-                const itemElem = this.#newTopicItem(itemDef.id as string, itemDef.text as string, itemDef.feature as string);
+            (topicDef.items as Array<NavItemDef>)?.forEach((itemDef: NavItemDef) => {
+                const itemElem = this.#newTopicItem(itemDef);
                 itemListElem.append(itemElem);
                 onClicked(itemElem, (evt) => {
                     this.#onItemClick(evt);
@@ -335,10 +336,10 @@ export class WbSidebar extends HTMLElement {
         });
     }
 
-    #newTopic(key: string, def: ConfigObject): HTMLElement {
+    #newTopic(def: NavItemDef): HTMLElement {
 
-        const iconClass = Icons.getIconClassString(def.icon as string);
-        const text = def.text as string;
+        const iconClass = Icons.getIconClassString(def.icon);
+        const text = def.topic;
         const html = `
         <li class="sbar-topic" name="${text}">
             <span class="sbar-topic-header node-trigger">
@@ -371,10 +372,10 @@ export class WbSidebar extends HTMLElement {
         return createDomElementFrom(html) as HTMLElement;
     }
 
-    #newTopicItem(id: string, text: string, feature: string): HTMLElement {
-        const idAttr = id ? "id=" + id : "";
-        const featureAttr = feature ? `data-feature="${feature}"` : "";
-        const html = `<li class="sbar-item" ${idAttr} ${featureAttr}>${text}</li>`;
+    #newTopicItem(def: NavItemDef): HTMLElement {
+        const idAttr = def.id ? "id=" + def.id : "";
+        const featureAttr = def.feature ? `data-feature="${def.feature}"` : "";
+        const html = `<li class="sbar-item" ${idAttr} ${featureAttr}>${def.item}</li>`;
         return createDomElementFrom(html) as HTMLElement;
     }
 
@@ -443,12 +444,12 @@ export class WbSidebar extends HTMLElement {
         return this;
     }
 
-    setTopicDefs(topicDefs: Array<ConfigObject>) {
-        this.#topicDefs = topicDefs;
+    setTopicList(topicDefs: Array<NavItemDef>) {
+        this.#topicDefList = topicDefs;
         return this;
     }
 
-    setWorkItemDefs(workItemDefs: Array<ConfigObject>) {
+    setWorkItemDefs(workItemDefs: Array<NavItemDef>) {
         this.#workItemDefs = workItemDefs;
         return this;
     }
@@ -478,15 +479,15 @@ export class WbSidebar extends HTMLElement {
     }
 
     /**
-     * { text: , id: , icon:  }
+     * { item: , id: , icon:  }
      */
-    addHeaderWorkIcon(def: ConfigObject): HTMLElement | null {
+    addHeaderWorkIcon(def: NavItemDef): HTMLElement | null {
         let icon: HTMLElement | null = null;
         const workIconBar = this.#workIconBar;
         if (def.icon) {
-            icon = this.#newWorkIcon(def.id as string, def.icon as string);
-            icon.title = def.text ? (def.text as string) : "";
-            icon.dataset.feature = def.feature ? (def.feature as string) : "";
+            icon = this.#newWorkIcon(def.id, def.icon);
+            icon.title = def.item;
+            icon.dataset.feature = def.feature;
             workIconBar.append(icon);
 
             onClicked(icon, (evt) => {

@@ -12,7 +12,6 @@ import { WbAppConfig } from 'config/wbapp-config.mjs';
 import { registerUIWebComponents, WbTitlebar, WbStatusline, WbSidebar, ActionIcon } from 'app/core/uicomponents.mjs';
 import { onClicked, setVisibility, setDisplay, dolem } from 'core/uitools.mjs';
 import { addFeature, callFeature, initExtensionFeatures } from 'app/wb-features.mjs';
-import * as WbAppConfigCustomizer from 'config/wbapp-config-customizer.mjs';
 import * as Webapi from 'app/core/webapi.mjs';
 import * as Icons from 'core/icons.mjs';
 
@@ -172,17 +171,13 @@ function initAuthentication(appStartCb: (authenticated: boolean) => void) {
 /**
  */
 function initAndApplyConfig(configJson: string, authenticated = false) {
-	appConfig = new WbAppConfig(configJson);
 
-	//define the default app topic icons
-	appConfig.setTopicIcon("System", "gi_system");
-	appConfig.setTopicIcon("Tools", "tools");
-	appConfig.setTopicIcon("Server Commands", "command");
-
-	//extend the app configuration with custom definitions if an extender is available
-	WbAppConfigCustomizer["doCustomization"]?.(appConfig);
-
-	appConfig.buildTopicList();
+	//deserialize the config json and initialize it
+	appConfig = new WbAppConfig(configJson)
+		.setTopicIcon("System", "gi_system")
+		.setTopicIcon("Tools", "tools")
+		.setTopicIcon("Server Commands", "command")
+		.build();
 
 	//apply the config to the application
 	if (authenticated) {
@@ -302,7 +297,7 @@ function createUI() {
 function createSidebar() {
 
 	sidebar = (document.getElementById("app-sidebar") as WbSidebar)
-		.setTopicDefs(appConfig.getTopicList())
+		.setTopicList(appConfig.getTopicList())
 		.setWorkItemDefs(appConfig.getWorkpanelItems())
 		.setItemAction((featureName) => {
 			callFeature(featureName, viewManager);
