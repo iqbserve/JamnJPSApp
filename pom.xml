@@ -19,6 +19,16 @@
 		 -->
 		<revision>0.0.1-SNAPSHOT</revision>
 
+		<!-- 
+		Top level app infos
+		 -->
+		<author>Andreas Weidinger - IQB Services</author>
+		<author.url>https://iqbserve.de/</author.url>
+		<project.url>https://github.com/iqbserve/JamnJPSApp</project.url>
+		<project.readme.url>https://github.com/iqbserve/JamnJPSApp#jamn---personal-server-app</project.readme.url>
+		<jps.app.name>Jamn JPSApp</jps.app.name>
+		<jps.app.description><![CDATA[The JamnJPSApp is an experimental Java-SE based skeleton for building individual All-in-One apps and tools based on a lightweight HTTP Micro-Server and an integrated Web GUI base.]]></jps.app.description>
+
 		<java.version>25</java.version>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
